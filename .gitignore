@@ -1,0 +1,74 @@
+# =============================================================================
+# Ket qua mo phong -- KHONG BAO GIO commit (dump/restart cuc lon, ~8 GB)
+# Ban slim de doi chung nam trong reference/ (da commit)
+# =============================================================================
+outputs/
+*.dump
+*.dat
+restart_*
+log.lammps
+*.restart
+
+# Ngoai le: giu du lieu tham chieu da nen
+!reference/**
+!reference/**/*.csv.gz
+!reference/**/*.log
+
+# =============================================================================
+# File cau truc SINH RA tu build_structure.py (tai tao bang seed co dinh)
+# =============================================================================
+simulation/*.lmp
+simulation/-p/
+
+# =============================================================================
+# Python
+# =============================================================================
+__pycache__/
+*.py[cod]
+*.egg-info/
+.ipynb_checkpoints/
+.venv/
+venv/
+env/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# =============================================================================
+# LaTeX
+# =============================================================================
+*.aux
+*.bbl
+*.blg
+*.fdb_latexmk
+*.fls
+*.lof
+*.lot
+*.out
+*.synctex.gz
+*.toc
+docs/**/*.log
+
+# =============================================================================
+# Hinh sinh ra khi chay script (giu figures/ da commit lam moc doi chung)
+# =============================================================================
+figures/generated/
+analysis/paperstyle_demo.pdf
+
+# =============================================================================
+# He dieu hanh / IDE
+# =============================================================================
+.DS_Store
+._*
+.Spotlight-V100
+.Trashes
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+*.swp
+*~
+
+# Bo sung: file sinh ra / rac latex nam trong archive
+archive/*.lmp
+archive/latex_aux/

@@ -1,0 +1,184 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage{fontspec}
+\setmainfont{Arial}
+
+\usepackage[top=2.0cm, bottom=2.0cm, left=2.0cm, right=2.0cm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{xcolor}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{tabularx}
+\usepackage{colortbl}
+\usepackage{hyperref}
+\usepackage{enumitem}
+\usepackage{fancyhdr}
+\usepackage{lastpage}
+\usepackage{titlesec}
+
+% Professional Color Palette
+\definecolor{NavyBlue}{HTML}{1A365D}
+\definecolor{RoyalBlue}{HTML}{2B6CB0}
+\definecolor{DarkSlate}{HTML}{2D3748}
+\definecolor{HeaderGray}{HTML}{EDF2F7}
+
+% Hyperlink styling
+\hypersetup{
+    colorlinks=true,
+    linkcolor=RoyalBlue,
+    urlcolor=RoyalBlue,
+    citecolor=RoyalBlue
+}
+
+% Header & Footer setup
+\pagestyle{fancy}
+\fancyhf{}
+\lhead{\small \textcolor{DarkSlate}{\textbf{Kế Hoạch Bài Báo Khoa Học Quốc Tế (SCIE Q1) --- $\mathrm{Al}_x\mathrm{HfNbTaTiZr}$ UVNS}}}
+\rhead{\small \textcolor{DarkSlate}{\today}}
+\lfoot{\small \textcolor{DarkSlate}{Dự Án Nghiên Cứu Mô Phỏng Động Học Phân Tử (MD)}}
+\rfoot{\small \textcolor{DarkSlate}{Trang \thepage\ / \pageref{LastPage}}}
+\renewcommand{\headrulewidth}{0.8pt}
+\renewcommand{\footrulewidth}{0.4pt}
+
+% Section title formatting
+\titleformat{\section}{\Large\bfseries\color{NavyBlue}}{\thesection.}{0.5em}{}[\titlerule]
+\titleformat{\subsection}{\large\bfseries\color{RoyalBlue}}{\thesubsection.}{0.5em}{}
+\titleformat{\subsubsection}{\bfseries\color{DarkSlate}}{\thesubsubsection.}{0.5em}{}
+
+\begin{document}
+
+% --- TITLE BLOCK ---
+\begin{center}
+    {\LARGE \bfseries \color{NavyBlue} KẾ HOẠCH XÂY DỰNG BÀI BÁO KHOA HỌC QUỐC TẾ (SCIE Q1)}\\[8pt]
+    {\large \bfseries \color{RoyalBlue} Impacts of Al Content, Scratching Parameters, and Ultrasonic Vibration Directions on the Scratching Response of $\mathrm{Al}_x\mathrm{HfNbTaTiZr}$ Refractory High-Entropy Alloys}\\[6pt]
+    \rule{\linewidth}{1.2pt}\\[4pt]
+    {\small \textbf{Tác giả / Nhóm Nghiên cứu:} Antigravity MD Computational Materials Group \quad|\quad \textbf{Ngày tạo:} \today}
+\end{center}
+
+\vspace{10pt}
+
+% --- SECTION 1: RESEARCH OBJECTIVE ---
+\section{MỤC TIÊU VÀ CÂU HỎI KHOA HỌC TRUNG TÂM}
+
+\subsection{Mục Tiêu Nghiên Cứu Tổng Thể}
+Xác định ảnh hưởng riêng lẻ và ảnh hưởng tương tác đa thông số của \textbf{Hàm lượng Nhôm ($\mathrm{Al}$)}, \textbf{Nhiệt độ ($T$)}, \textbf{Tải pháp tuyến ($F_N$)}, \textbf{Tốc độ cào ($v_{\mathrm{scratch}}$)} và \textbf{Hướng rung siêu âm ($D$)} đến đáp ứng cào xước nano và biến dạng vi cấu trúc của hợp kim entropi cao chịu nhiệt $\mathrm{Al}_x\mathrm{HfNbTaTiZr}$.
+
+\subsection{Câu Hỏi Khoa Học Trung Tâm (Central Research Question)}
+\begin{quote}
+\textit{“How do Al content and scratching conditions govern the transition between plastic ploughing and brittle damage in $\mathrm{Al}_x\mathrm{HfNbTaTiZr}$, and how does ultrasonic vibration modify these mechanisms?”}
+\end{quote}
+
+\subsection{Mạch Logic Khoa Học Xuyên Suốt (Storyline)}
+$$\text{Hàm lượng Al } (x = 0, 0.5, 1.0) \longrightarrow \text{Vi cấu trúc \& Cơ tính} \longrightarrow \text{Đáp ứng Cào xước} \longrightarrow \text{Hiệu quả Rung Siêu âm}$$
+
+\vspace{10pt}
+
+% --- SECTION 2: 2-STAGE EXPERIMENTAL DESIGN ---
+\section{QUY TRÌNH MÔ PHỎNG / THÍ NGHIỆM 2 GIAI ĐOẠN}
+
+\subsection{Giai Đoạn 1: Thiết Lập Phản Ứng Cơ Bản \& Sàng Lọc (Baseline Screening)}
+\begin{itemize}[leftmargin=*]
+    \item \textbf{3 Mức hàm lượng Al đại diện:}
+    \begin{enumerate}
+        \item $x = 0$ ($0\text{ at.\% Al}$ --- $\mathrm{HfNbTaTiZr}$): Pha BCC thuần dẻo, độ cứng cơ sở.
+        \item $x = 0.5$ ($9.1\text{ at.\% Al}$ --- $\mathrm{Al}_{0.5}\mathrm{HfNbTaTiZr}$): Pha trung gian, xuất hiện biến dạng mạng nhẹ.
+        \item $x = 1.0$ ($16.7\text{ at.\% Al}$ --- $\mathrm{AlHfNbTaTiZr}$): Độ cứng cao nhất, tăng nguy cơ giòn nứt.
+    \end{enumerate}
+    \item \textbf{3 Mức Tải pháp tuyến ($F_N$):}
+    \begin{itemize}
+        \item \textit{Tải thấp ($F_{\mathrm{low}}$):} Vùng biến dạng dẻo thuần túy (Plastic ploughing).
+        \item \textit{Tải trung bình ($F_{\mathrm{med}}$):} Vùng chuyển tiếp cơ chế (Transition regime).
+        \item \textit{Tải cao ($F_{\mathrm{high}}$):} Vùng hình thành nứt gãy và bóc tách vật liệu (Cracking / Material removal).
+    \end{itemize}
+    \item \textbf{Tổng số phép thử Giai đoạn 1:} $3\text{ thành phần} \times 2\text{ chế độ (Có/Không rung)} \times 3\text{ mức tải} \times 3\text{ lần lặp} = \mathbf{54\text{ đường cào}}$.
+\end{itemize}
+
+\subsection{Giai Đoạn 2: Quy Hoạch Thí Nghiệm Đa Thông Số (D-Optimal DoE Design)}
+Sử dụng thiết kế \textbf{D-Optimal Factorial Design} rút gọn xuống 24--36 tổ hợp mô phỏng có giá trị thông tin cao nhất:
+
+\vspace{6pt}
+\begin{table}[h!]
+\centering
+\small
+\renewcommand{\arraystretch}{1.2}
+\begin{tabularx}{\linewidth}{>{\bfseries}l >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}X}
+\toprule
+\rowcolor{NavyBlue} \color{white} Thông số (Factor) & \color{white} Mức đề xuất (Levels) & \color{white} Ý nghĩa vật lý / Đáp ứng \\
+\midrule
+Hàm lượng Al ($c_{\mathrm{Al}}$) & $x = 0$ (Thấp), $x = 1.0$ (Cao) & Chi phối pha tinh thể BCC/B2 \& độ cứng \\
+Nhiệt độ ($T$) & $100\text{ K}$ (Thấp), $300\text{ K}$ (Phòng), $700\text{ K}$ (Cao) & Khởi tạo chuyển pha nhiệt \& linh động lệch mạng \\
+Tải pháp tuyến ($F_N$) & $F_{\mathrm{low}}$ (Thấp), $F_{\mathrm{high}}$ (Cao) & Khai thác áp suất tiếp xúc \& nứt gãy \\
+Tốc độ cào ($v_{\mathrm{scratch}}$) & $0.1\text{ \AA/ps}$ (Thấp), $0.5\text{ \AA/ps}$ (Cao) & Tốc độ biến dạng dẻo (Strain rate sensitivity) \\
+Hướng rung ($D$) & Dọc ($X$), Ngang ($Y$), Nén đứng ($Z$) & Quỹ đạo ứng suất cắt 3 chiều \\
+Trạng thái rung ($U$) & Không rung ($U=0$), Có rung ($U=1$) | $A = 2\text{ \AA}, f=50\text{ GHz}$ & Đánh giá hiệu ứng ma sát siêu âm \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\vspace{10pt}
+
+% --- SECTION 3: VIBRATION DIRECTIONS ---
+\section{CƠ CHẾ VẬT LÝ CỦA 3 HƯỚNG RUNG SIÊU ÂM}
+
+\begin{enumerate}[leftmargin=*]
+    \item \textbf{Rung Dọc ($X$ --- Tangential Vibration):} 
+    Quỹ đạo dao động song song với chiều cào tịnh tiến. Phương trình vận tốc:
+    $$V_x(t) = v_{\mathrm{scratch}} + 2\pi f A_x \cos(2\pi f t)$$
+    \textit{Tác dụng:} Giảm mạnh lực ma sát ngang $F_x$ và hệ số ma sát biểu kiến $\mu_{\mathrm{app}}$, triệt tiêu hiện tượng dính phoi (stick-slip).
+    
+    \item \textbf{Rung Ngang ($Y$ --- Transverse / Lateral Vibration):} 
+    Quỹ đạo dao động vuông góc với đường cào trên cùng mặt phẳng bề mặt phôi:
+    $$V_y(t) = 2\pi f A_y \cos(2\pi f t + \phi)$$
+    \textit{Tác dụng:} Mở rộng chiều rộng rãnh cào, đẩy đùn phoi (pile-up) đều sang 2 mạn.
+    
+    \item \textbf{Rung Nén Đứng ($Z$ --- Normal / Peening Vibration):} 
+    Quỹ đạo dao động đập nén vuông góc với bề mặt như chiếc búa siêu âm:
+    $$V_z(t) = 2\pi f A_z \sin(2\pi f t)$$
+    \textit{Tác dụng:} Tách tiếp xúc tuần hoàn, giảm lực nén $F_z$ và miết chặt lớp bề mặt (Ultrasonic surface peening).
+\end{enumerate}
+
+\vspace{10pt}
+
+% --- SECTION 4: STATISTICAL MODEL & RESPONSE ---
+\section{MÔ HÌNH THỐNG KÊ ĐÁNH GIÁ TƯƠNG TÁC (ANOVA MODEL)}
+
+Mô hình hồi quy đa biến ANOVA đánh giá các cặp tương tác vật lý quan trọng:
+$$Y = \beta_0 + \beta_1 c_{\mathrm{Al}} + \beta_2 T + \beta_3 F_N + \beta_4 v + \beta_5 D + \beta_6 U + \beta_{16}(c_{\mathrm{Al}} \cdot U) + \beta_{36}(F_N \cdot U) + \beta_{56}(D \cdot U) + \varepsilon$$
+
+\subsection{Các Đại Lượng Đáp Ứng Thu Thập ($Y$)}
+\begin{itemize}[leftmargin=*]
+    \item \textbf{Lực ma sát \& Ma sát biểu kiến:} Lực cào $F_T$, Lực nén $F_N$, Hệ số ma sát $\mu_{\mathrm{app}} = F_T / F_N$.
+    \item \textbf{Hình học rãnh cào:} Chiều sâu rãnh $d_{\mathrm{max}}$, Chiều sâu dư $d_{\mathrm{res}}$, Diện tích mặt cắt $A_{\mathrm{groove}}$, Thể tích đùn $V_{\mathrm{pile-up}}$.
+    \item \textbf{Khuyết tật vi cấu trúc:} Mật độ lệch mạng $\rho_{\text{dislocation}}$, Số lượng nguyên tử chuyển pha HCP/Vô định hình (CNA).
+\end{itemize}
+
+\vspace{10pt}
+
+% --- SECTION 5: FIGURE ARCHITECTURE ---
+\section{CẤU TRÚC 8 HÌNH VẼ NÒNG CỐT CỦA BÀI BÁO (FIGURE ROADMAP)}
+
+\begin{table}[h!]
+\centering
+\small
+\renewcommand{\arraystretch}{1.3}
+\begin{tabularx}{\linewidth}{>{\bfseries\color{NavyBlue}}c >{\raggedright\arraybackslash}X}
+\toprule
+\rowcolor{HeaderGray} Hình vẽ & Tên Đồ Thị / Mô Hình Trực Quan 3D \\
+\midrule
+Hình 1 & Sơ đồ tổng quan quy trình mô phỏng 3D, cấu trúc tinh thể $\mathrm{Al}_x\mathrm{HfNbTaTiZr}$ và 3 hướng rung siêu âm ($X, Y, Z$). \\
+Hình 2 & Giản đồ XRD, phân tích pha CNA (BCC/B2) và đồ thị biến thiên độ cứng/môđun đàn hồi theo hàm lượng Al ($x=0, 0.5, 1.0$). \\
+Hình 3 & Đồ thị đáp ứng lực cào thời gian thực ($F_N, F_T, \mu_{\mathrm{app}}$) so sánh giữa trạng thái Không rung ($U=0$) và Có rung ($U=1$). \\
+Hình 4 & Ảnh hưởng của hàm lượng Al và tải $F_N$ đến hệ số ma sát $\mu_{\mathrm{app}}$, diện tích rãnh $A_{\mathrm{groove}}$ và mật độ lệch mạng. \\
+Hình 5 & Ảnh 3D OVITO Raytracing \& Mặt cắt ngang rãnh thể hiện 4 giai đoạn chuyển đổi cơ chế biến dạng dẻo. \\
+Hình 6 & Đồ thị tương tác đa thông số (Interaction plots: $T \times \mathrm{Al}$, $D \times U$, $v_{\mathrm{scratch}} \times U$). \\
+Hình 7 & Bản đồ cơ chế hư hỏng và biến dạng dẻo (Deformation Mechanism Map). \\
+Hình 8 & Sơ đồ cơ chế vật lý nguyên tử giải thích ảnh hưởng của rung siêu âm đối với hợp kim Al thấp ($x=0$) và Al cao ($x=1.0$). \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\vspace{15pt}
+\begin{center}
+    {\small \color{DarkSlate} --- HẾT VĂN BẢN KẾ HOẠCH BÀI BÁO ---}
+\end{center}
+
+\end{document}

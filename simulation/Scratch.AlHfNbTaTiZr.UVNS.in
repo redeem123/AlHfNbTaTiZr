@@ -1,0 +1,145 @@
+# Verified UVNS MD input: equiatomic BCC Al-Hf-Nb-Ta-Ti-Zr
+# Required command-line variables:
+#   -var outdir <unique-output-directory>
+#   -var nrelax <equilibration steps>
+#   -var nscratch <scratch steps>
+#   -var nunload <unloading steps>
+#   -var miniter <maximum minimizer iterations>
+#   -var maxeval <maximum minimizer force evaluations>
+
+units           metal
+echo            both
+atom_style      atomic
+dimension       3
+boundary        p p p
+
+read_data       AlHfNbTaTiZr_structure_fixed.lmp
+
+# Expand the fixed simulation cell once. Do not use shrink-wrap during scratching.
+change_box      all x delta 0 100.0 z delta 0 100.0 boundary f p f units box
+
+# Workpiece groups are defined by atom type, never by the tool region.
+group           work type 1 2 3 4 5 6
+
+# Rigid carbon spherical indenter. The bottom is 20 A below the initial surface.
+lattice         diamond 3.57
+region          tool_region sphere 240.0 75.0 129.52 30.0 units box
+create_atoms    7 region tool_region
+
+mass            1 26.9815
+mass            2 178.4900
+mass            3 92.9060
+mass            4 180.9500
+mass            5 47.8800
+mass            6 91.2200
+mass            7 12.0110
+
+pair_style      hybrid meam lj/cut 7.5
+pair_coeff      * * meam library.meam Al Hf Nb Ta Ti Zr AlHfNbTaTiZr.meam Al Hf Nb Ta Ti Zr NULL
+pair_coeff      1 7 lj/cut 0.0450 2.200 6.0
+pair_coeff      2 7 lj/cut 0.0500 2.050 6.0
+pair_coeff      3 7 lj/cut 0.0480 2.000 6.0
+pair_coeff      4 7 lj/cut 0.0410 1.865 6.0
+pair_coeff      5 7 lj/cut 0.0460 2.100 6.0
+pair_coeff      6 7 lj/cut 0.0490 2.080 6.0
+pair_coeff      7 7 none
+
+# Remove only atom pairs closer than 1 A, then identify groups by type.
+delete_atoms    overlap 1.0 all all
+group           tool type 7
+group           work type 1 2 3 4 5 6
+
+# Boundary, thermostat, and mobile regions. Keep these groups disjoint
+# so every workpiece atom is integrated by exactly one time integrator.
+region          r_fixed_bottom block INF INF INF INF INF 6.0 units box
+region          r_fixed_side   block INF 6.0 INF INF 6.0 INF units box
+region          r_thermo       block 18.0 30.0 INF INF 18.0 201.0 units box
+
+group           fixed_bottom region r_fixed_bottom
+group           fixed_side region r_fixed_side
+group           fixed union fixed_bottom fixed_side
+group           thermo_zone region r_thermo
+group           work_remaining subtract work fixed_bottom fixed_side
+group           mobile subtract work_remaining thermo_zone
+group           dynamic union mobile thermo_zone
+
+neighbor        2.0 bin
+neigh_modify    every 1 delay 0 check yes
+thermo          200
+
+timestep        0.001
+compute         T_all all temp
+compute         T_work work temp
+compute         T_dynamic dynamic temp
+
+# Hold fixed atoms and the rigid tool while minimizing and equilibrating.
+velocity        dynamic create 300.0 482748 mom yes rot no dist gaussian
+velocity        fixed set 0.0 0.0 0.0
+velocity        tool set 0.0 0.0 0.0
+fix             freeze fixed setforce 0.0 0.0 0.0
+fix             tool_raw tool store/force
+fix             tool_hold tool setforce 0.0 0.0 0.0
+compute         tool_force tool reduce sum f_tool_raw[1] f_tool_raw[2] f_tool_raw[3]
+
+# Define diagnostics variables before any fix/thermo command can evaluate them.
+variable        PI equal 3.141592653589793
+variable        scratch_v equal -0.3
+variable        vibration_A equal 2.0
+variable        vibration_f equal 0.05
+variable        unload_v equal 2.0
+variable        tool_vx equal v_scratch_v+2.0*v_PI*v_vibration_f*v_vibration_A*cos(2.0*v_PI*v_vibration_f*time)
+variable        fx_tool equal c_tool_force[1]
+variable        fy_tool equal c_tool_force[2]
+variable        fz_tool equal c_tool_force[3]
+variable        tool_xcm equal xcm(tool,x)
+variable        tool_ycm equal xcm(tool,y)
+variable        tool_zcm equal xcm(tool,z)
+
+thermo_style    custom step time temp c_T_work c_T_dynamic pe ke etotal press c_tool_force[1] c_tool_force[2] c_tool_force[3]
+thermo_modify   temp T_all lost error flush yes
+
+min_style       cg
+min_modify      line quadratic
+minimize        0.0 1.0e-6 ${miniter} ${maxeval}
+
+fix             equil dynamic nvt temp 300.0 300.0 0.1
+shell           mkdir -p ${outdir}
+fix             diagnostics all print 200 "$(step) $(time) $(v_tool_xcm) $(v_tool_ycm) $(v_tool_zcm) $(v_tool_vx) $(v_fx_tool) $(v_fy_tool) $(v_fz_tool)" file ${outdir}/diagnostics.dat screen no title "step time tool_x tool_y tool_z target_vx Fx Fy Fz"
+dump           relax_dump all custom 500 ${outdir}/relax.*.dump id type x y z vx vy vz fx fy fz
+dump_modify    relax_dump sort id
+run             ${nrelax}
+undump         relax_dump
+write_restart   ${outdir}/restart_equilibrated
+unfix           equil
+unfix           tool_hold
+reset_timestep  0
+
+# UVNS motion: x(t) = x0 + v*t + A*sin(2*pi*f*t).
+# The tool is integrated normally and its velocity is refreshed each step;
+# this preserves the individual carbon-atom geometry.
+fix             mobile_nve mobile nve
+fix             thermo_nvt thermo_zone nvt temp 300.0 300.0 0.1
+fix             tool_zero_force tool setforce 0.0 0.0 0.0
+fix             tool_nve tool nve
+
+print           "UVNS parameters: v=-0.3 A/ps, A=2.0 A, f=0.05 /ps (50 GHz)"
+print           "Tool group is type 7 only; workpiece groups are types 1-6"
+dump           scratch_dump all custom 500 ${outdir}/indent_UVNS.*.dat id type x y z vx vy vz fx fy fz
+dump_modify    scratch_dump sort id
+run             ${nscratch} every 1 "velocity tool set v_tool_vx 0.0 0.0 sum no units box"
+undump         scratch_dump
+write_restart   ${outdir}/restart_scratched
+
+# Unload vertically while keeping the tool's X velocity at zero.
+dump           unload_dump all custom 500 ${outdir}/unload.*.dat id type x y z vx vy vz fx fy fz
+dump_modify    unload_dump sort id
+run             ${nunload} every 1 "velocity tool set 0.0 0.0 v_unload_v sum no units box"
+undump         unload_dump
+write_restart   ${outdir}/restart_final
+unfix           tool_zero_force
+unfix           tool_nve
+unfix           thermo_nvt
+unfix           mobile_nve
+unfix           freeze
+
+print           "UVNS run completed successfully"

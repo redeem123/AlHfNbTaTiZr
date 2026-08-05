@@ -1,0 +1,28 @@
+# Phuong an du phong khi KHONG dung conda.
+#
+#   pip install -r requirements.txt
+#
+# CANH BAO: file nay CHI cai duoc phan Python (phan tich + ve hinh).
+# Hai thanh phan sau KHONG co tren PyPI va phai cai rieng:
+#
+#   1. LAMMPS      -> conda-forge, apt (`apt install lammps`), hoac build tu source
+#   2. OVITO Pro   -> `ovito` tren PyPI la ban Basic, THIEU DXA (DislocationAnalysisModifier).
+#                     DXA can OVITO Pro. Neu khong co license, dung
+#                     conda-forge `ovito` (co DXA) hoac OVITO Basic GUI de xuat thu cong.
+#
+# => Khuyen nghi manh: dung environment.yml thay vi file nay.
+
+numpy>=1.26,<2.1
+scipy>=1.11
+pandas>=2.1
+matplotlib>=3.8
+pillow>=10.0
+statsmodels>=0.14
+scikit-learn>=1.4
+pyDOE3>=1.0
+ase>=3.23
+tqdm>=4.66
+PyYAML>=6.0
+
+# OVITO Basic (KHONG co DXA) -- bo dong nay neu dung conda-forge
+ovito>=3.10

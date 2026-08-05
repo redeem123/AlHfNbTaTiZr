@@ -1,0 +1,61 @@
+# =============================================================================
+# Moi truong conda cho AlHfNbTaTiZr UVNS MD
+#
+# Tao moi truong:
+#     conda env create -f environment.yml
+#     conda activate hea-md
+#
+# Cap nhat khi file nay thay doi:
+#     conda env update -f environment.yml --prune
+#
+# LUU Y QUAN TRONG:
+#   * Chi chay tren Linux / macOS / WSL2. Goi `lammps` va `ovito` cua
+#     conda-forge KHONG co build cho Windows native.
+#     -> Tren Windows PHAI dung WSL2. Xem docs/INSTALL_WINDOWS_WSL2.md
+#   * Nen dung `mamba` thay `conda` cho nhanh (giai phu thuoc nhanh hon nhieu):
+#         conda install -n base -c conda-forge mamba
+#         mamba env create -f environment.yml
+# =============================================================================
+name: hea-md
+
+channels:
+  - conda-forge
+  - nodefaults
+
+dependencies:
+  # --- Python ---------------------------------------------------------------
+  - python=3.11
+
+  # --- Nhan mo phong --------------------------------------------------------
+  # Build lammps cua conda-forge da bao gom cac goi can thiet:
+  #   MANYBODY (MEAM), MOLECULE, OPENMP, MPI, REPLICA, EXTRA-DUMP ...
+  # Kiem tra sau khi cai:  lmp -h | grep -i meam
+  - lammps=2025.07.22          # trung phien ban voi run tham chieu (22 Jul 2025)
+  - openmpi>=4.1               # doi sang `mpich` neu OpenMPI bao loi tren may ban
+
+  # --- Phan tich cau truc / hau xu ly ---------------------------------------
+  - ovito=3.10                 # OVITO Python: CNA, DXA, AtomicStrain, ConstructSurface
+  - numpy>=1.26,<2.1
+  - scipy>=1.11                # savgol_filter cho lam muot duong luc
+  - pandas>=2.1
+  - matplotlib-base>=3.8
+  - pillow>=10.0               # crop vien trang anh render OVITO
+
+  # --- Thong ke / DoE / ANOVA (Giai doan 2 cua ke hoach bai bao) ------------
+  - statsmodels>=0.14
+  - scikit-learn>=1.4
+  - pyDOE3>=1.0                # sinh thiet ke D-optimal / factorial
+
+  # --- Tien ich -------------------------------------------------------------
+  - tqdm
+  - pyyaml
+  - jupyterlab                 # tuy chon, bo neu khong dung notebook
+
+  # --- Chat luong code (tuy chon) -------------------------------------------
+  - ruff
+  - pytest
+
+  # --- Cai qua pip neu conda-forge khong co --------------------------------
+  - pip
+  - pip:
+      - ase>=3.23              # doc/ghi cau truc, doi dinh dang, sinh SQS

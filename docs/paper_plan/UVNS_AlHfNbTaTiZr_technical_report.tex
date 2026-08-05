@@ -1,0 +1,416 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage{fontspec}
+\setmainfont{Arial}
+\setsansfont{Arial}
+\setmonofont{Menlo}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs,longtable,array,tabularx}
+\usepackage[margin=22mm,headheight=14pt]{geometry}
+\usepackage{xcolor}
+\usepackage{listings}
+\usepackage{enumitem}
+\usepackage{fancyhdr}
+% Compatibility shim for a newer user-local hyperref with the older TeX kernel.
+\providecommand{\IfDocumentMetadataT}[1]{}
+\providecommand{\IfDocumentMetadataF}[1]{#1}
+\providecommand{\IfDocumentMetadataTF}[2]{#2}
+\usepackage{hyperref}
+\usepackage{graphicx}
+\usepackage{microtype}
+
+\hypersetup{colorlinks=true,linkcolor=blue!60!black,urlcolor=blue!60!black}
+\definecolor{codebg}{RGB}{247,248,250}
+\definecolor{codegray}{RGB}{85,85,85}
+\definecolor{darkblue}{RGB}{20,55,100}
+\lstset{
+  backgroundcolor=\color{codebg},
+  basicstyle=\ttfamily\scriptsize,
+  breaklines=true,
+  breakatwhitespace=false,
+  columns=fullflexible,
+  keepspaces=true,
+  frame=single,
+  rulecolor=\color{gray!35},
+  numbers=left,
+  numberstyle=\tiny\color{codegray},
+  numbersep=5pt,
+  showstringspaces=false,
+  tabsize=2,
+  captionpos=b
+}
+\pagestyle{fancy}
+\fancyhf{}
+\lhead{Al--Hf--Nb--Ta--Ti--Zr UVNS MD}
+\rhead{Technical report}
+\cfoot{\thepage}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{5pt}
+\renewcommand{\arraystretch}{1.18}
+\newcommand{\pathx}[1]{\path{#1}}
+\newcommand{\pass}{\textcolor{green!45!black}{PASS}}
+\newcommand{\pending}{\textcolor{orange!75!black}{PENDING}}
+\newcommand{\fail}{\textcolor{red!65!black}{FAIL}}
+\newcommand{\important}[1]{\textbf{\textcolor{darkblue}{#1}}}
+
+\begin{document}
+
+\begin{titlepage}
+\centering
+\vspace*{12mm}
+{\Large\bfseries MO PHỎNG ĐỘNG LỰC HỌC PHÂN TỬ\\[2mm]
+Al--Hf--Nb--Ta--Ti--Zr RHEA\\[2mm]
+CÀO XƯỚC NANO CÓ RUNG SIÊU ÂM}\par
+\vspace{10mm}
+{\large Báo cáo kỹ thuật, cấu hình, kiểm chứng và trạng thái chạy}\par
+\vspace{15mm}
+\begin{tabular}{>{\bfseries}p{42mm}p{105mm}}
+Hệ mô phỏng & LAMMPS, units metal, atom\_style atomic \\
+Vật liệu & BCC equiatomic Al--Hf--Nb--Ta--Ti--Zr \\
+Tác vụ & Ultrasonic Vibration-Assisted Nano-Scratching (UVNS) \\
+Tài nguyên chạy & 14 MPI ranks, 1 OpenMP thread/rank \\
+Thư mục dự án & \pathx{/Users/hust-hwashin621m/Downloads/research_new_material/AlHfNbTaTiZr_UVNS_MD} \\
+Thời điểm snapshot & 03/08/2026, khoảng 18:31 (+07) \\
+Trạng thái snapshot & Production đang chạy; chưa phải kết quả cuối cùng \\
+\end{tabular}
+\vfill
+\begin{minipage}{0.92\textwidth}
+\small
+\textbf{Lưu ý quan trọng.} Báo cáo này được tạo khi production run vẫn đang chạy. Các giá trị timestep, file output và kết luận cuối cùng có thể thay đổi sau thời điểm tạo PDF. Báo cáo phân biệt rõ các kiểm thử đã PASS với các phép kiểm tra chỉ hoàn tất sau khi production kết thúc.
+\end{minipage}
+\vspace{8mm}
+\end{titlepage}
+
+\tableofcontents
+\newpage
+
+\section{Tóm tắt điều hành}
+
+Mô hình đã được cập nhật từ bản chạy cũ có hai MPI jobs ghi chung một output. Bản hiện tại dùng cấu trúc BCC đẳng nguyên tử, nhóm tool theo atom type, output có thư mục timestamp riêng, restart checkpoint và kiểm thử trước production.
+
+Tại thời điểm tạo báo cáo:
+\begin{itemize}[leftmargin=7mm]
+  \item đúng một production job Al--Hf--Nb--Ta--Ti--Zr đang chạy;
+  \item launcher dùng \texttt{-np 14}, LAMMPS dùng package OMP với một thread mỗi rank;
+  \item output production chưa có dump/restart vì hệ còn ở giai đoạn cân bằng NVT;
+  \item log đã chạy đến khoảng timestep 4000, tương đương 4.0 ps trong phase cân bằng;
+  \item chưa phát hiện \texttt{ERROR}, \texttt{Lost atoms}, \texttt{Non-numeric} hoặc \texttt{nan};
+  \item chưa được phép gọi là ``kết quả hoàn tất'' cho lực cào, hệ số ma sát hay cơ chế biến dạng.
+\end{itemize}
+
+\section{Mục tiêu và phạm vi}
+
+Mục tiêu là mô phỏng cào xước nano có chuyển động rung siêu âm của đầu cào carbon trên hợp kim entropy cao Al--Hf--Nb--Ta--Ti--Zr. Bản sửa hiện tại chọn cấu hình vật liệu BCC solid solution đẳng nguyên tử, vì cấu hình gradient trước đó vừa không đẳng nguyên tử vừa chưa mô tả nanolaminate lặp lớp một cách rõ ràng.
+
+Phạm vi của PDF:
+\begin{enumerate}[leftmargin=7mm]
+  \item đặc tả vật liệu, hình học, potential, nhóm nguyên tử và điều kiện biên;
+  \item đặc tả lịch sử thời gian: minimization, cân bằng, scratching, unloading;
+  \item mã nguồn input LAMMPS và script dựng cấu trúc;
+  \item thông tin process, output và các kiểm thử đã thực hiện;
+  \item các giới hạn khoa học còn phải kiểm tra sau production.
+\end{enumerate}
+
+\section{Thông số vật liệu và cấu trúc}
+
+\begin{longtable}{p{48mm}p{42mm}p{62mm}}
+\toprule
+\textbf{Thông số} & \textbf{Giá trị} & \textbf{Ghi chú} \\
+\midrule
+\endhead
+Hệ nguyên tố & Al--Hf--Nb--Ta--Ti--Zr & 6 nguyên tố \\
+Cấu trúc & BCC & 2 basis atoms/unit cell \\
+Hằng số mạng dựng cấu trúc & $a_0=3.32$ \AA & dùng trong builder \\
+Số ô mạng & $65\times42\times36$ & tổng 98,280 ô BCC \\
+Kích thước phôi ban đầu & $215.80\times139.44\times119.52$ \AA & x, y, z \\
+Số nguyên tử workpiece & 196,560 & trước khi tạo tool \\
+Mỗi nguyên tố & 32,760 atoms & đúng 16.6667\% \\
+Khối lượng Al & 26.9815 & atom type 1 \\
+Khối lượng Hf & 178.4900 & atom type 2 \\
+Khối lượng Nb & 92.9060 & atom type 3 \\
+Khối lượng Ta & 180.9500 & atom type 4 \\
+Khối lượng Ti & 47.8800 & atom type 5 \\
+Khối lượng Zr & 91.2200 & atom type 6 \\
+Tool & C, mass 12.0110 & atom type 7 \\
+\bottomrule
+\end{longtable}
+
+\subsection{Phân bố thành phần}
+
+Builder dùng seed cố định 42, tạo mảng type gồm sáu block bằng nhau rồi xáo trộn bằng NumPy Generator. Kết quả kiểm tra:
+
+\begin{center}
+\begin{tabular}{lrrr}
+\toprule
+Element & Type & Atoms & Fraction \\
+\midrule
+Al & 1 & 32,760 & 16.6667\% \\
+Hf & 2 & 32,760 & 16.6667\% \\
+Nb & 3 & 32,760 & 16.6667\% \\
+Ta & 4 & 32,760 & 16.6667\% \\
+Ti & 5 & 32,760 & 16.6667\% \\
+Zr & 6 & 32,760 & 16.6667\% \\
+\midrule
+Tổng &  & 196,560 & 100\% \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\textbf{Phân biệt với bản cũ:} bản cũ dùng điều kiện $y>100$ để chỉ chọn Al--Nb--Ti ở vùng trên, nên thành phần tổng thể là Al 21.27\%, Hf 12.15\%, Nb 21.07\%, Ta 12.18\%, Ti 21.24\%, Zr 12.09\%. Bản đó không còn được dùng cho production hiện tại.
+
+\section{Hình học hộp và đầu cào}
+
+Sau khi đọc data file, hộp được mở rộng một lần:
+\begin{align*}
+L_x &= 215.80+100.00=315.80~\text{\AA},\\
+L_y &=139.44~\text{\AA},\\
+L_z &=119.52+100.00=219.52~\text{\AA}.
+\end{align*}
+
+Đầu cào được sinh trên diamond lattice với:
+\begin{itemize}[leftmargin=7mm]
+  \item tâm hình học: $(240.0,75.0,129.52)$ \AA;
+  \item bán kính: $R=30.0$ \AA;
+  \item số nguyên tử C được tạo trong preflight: 19,916;
+  \item sau xóa overlap 1 \AA: 19,916 nguyên tử tool vẫn được nhận diện bởi type 7;
+  \item tổng số nguyên tử sau xóa overlap: 216,470, gồm 196,554 workpiece và 19,916 C.
+\end{itemize}
+
+Hộp dùng biên cố định theo x và z sau khi mở rộng:
+\begin{verbatim}
+boundary f p f
+\end{verbatim}
+Điều này tránh shrink-wrap làm thay đổi hộp trong khi cào. Phương y vẫn tuần hoàn.
+
+\section{Potential và tương tác}
+
+Input dùng:
+\begin{verbatim}
+pair_style hybrid meam lj/cut 7.5
+\end{verbatim}
+
+\begin{itemize}[leftmargin=7mm]
+  \item type 1--6: MEAM với \pathx{library.meam} và \pathx{AlHfNbTaTiZr.meam};
+  \item type 1--7 đến 6--7: Lennard--Jones cutoff 6 \AA;
+  \item type 7--7: \texttt{none}, vì tool được coi là rigid/prescribed kinematic body;
+  \item neighbor skin: 2.0 \AA, neighbor update mỗi bước khi cần.
+\end{itemize}
+
+\begin{center}
+\begin{tabular}{lrrr}
+\toprule
+Pair & $\epsilon$ (eV) & $\sigma$ (\AA) & cutoff (\AA) \\
+\midrule
+Al--C & 0.0450 & 2.200 & 6.0 \\
+Hf--C & 0.0500 & 2.050 & 6.0 \\
+Nb--C & 0.0480 & 2.000 & 6.0 \\
+Ta--C & 0.0410 & 1.865 & 6.0 \\
+Ti--C & 0.0460 & 2.100 & 6.0 \\
+Zr--C & 0.0490 & 2.080 & 6.0 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\textbf{Giới hạn provenance:} \pathx{library.meam} dẫn nguồn HfNbTaZr 2021, còn file local chứa cấu hình sáu nguyên tố. Việc LAMMPS đọc được potential chứng minh tính hợp lệ cú pháp và khả năng khởi tạo, nhưng chưa chứng minh đầy đủ độ chính xác vật lý của mọi binary cross-pair. Cần benchmark hằng số mạng, năng lượng cohesive, elastic constants và ứng xử bề mặt trước khi dùng production cho bài báo.
+
+\section{Nhóm nguyên tử và tích phân}
+
+Các nhóm chính:
+\begin{itemize}[leftmargin=7mm]
+  \item \texttt{work}: type 1--6;
+  \item \texttt{tool}: type 7;
+  \item \texttt{fixed\_bottom}: vùng $z\le6$ \AA;
+  \item \texttt{fixed\_side}: vùng $x\le6$, $z\ge6$ \AA;
+  \item \texttt{thermo\_zone}: $18\le x\le30$ \AA và $18\le z\le201$ \AA;
+  \item \texttt{mobile}: work còn lại sau khi trừ fixed và thermo;
+  \item \texttt{dynamic}: mobile hợp với thermo.
+\end{itemize}
+
+Cấu hình tích phân:
+\begin{verbatim}
+fix freeze      fixed       setforce 0.0 0.0 0.0
+fix equil       dynamic     nvt 300.0 300.0 0.1
+fix mobile_nve  mobile      nve
+fix thermo_nvt  thermo_zone nvt 300.0 300.0 0.1
+fix tool_nve    tool        nve
+fix tool_zero_force tool setforce 0.0 0.0 0.0
+\end{verbatim}
+
+Trong bản production, vận tốc tool được cập nhật mỗi timestep bằng lệnh \texttt{run ... every 1}, thay vì lệnh \texttt{velocity set} chỉ chạy một lần như bản cũ.
+
+\section{Lịch sử mô phỏng}
+
+\begin{longtable}{p{36mm}p{34mm}p{47mm}p{38mm}}
+\toprule
+\textbf{Phase} & \textbf{Steps} & \textbf{Physical time} & \textbf{Thiết lập} \\
+\midrule
+\endhead
+Minimization & tối đa 10,000 iter / 100,000 eval & 0 & CG, force tolerance $10^{-6}$ \\
+Equilibration & 30,000 & 30 ps & NVT 300 K, damping 0.1 ps \\
+Scratching & 150,000 & 150 ps & UVNS, $dt=0.001$ ps \\
+Unloading & 15,000 & 15 ps & $v_z=+2$ \AA/ps \\
+Tổng sau reset timestep & 165,000 & 165 ps & scratch + unload; equilibration nằm trước reset \\
+\bottomrule
+\end{longtable}
+
+Tần số và vận tốc rung:
+\begin{align*}
+x(t)&=x_0+v_s t+A\sin(2\pi f t),\\
+v_x(t)&=v_s+2\pi fA\cos(2\pi f t),
+\end{align*}
+trong đó:
+\begin{align*}
+v_s&=-0.3~\text{\AA/ps}=-30~\text{m/s},\\
+A&=2.0~\text{\AA},\\
+f&=0.05~\text{ps}^{-1}=50~\text{GHz},\\
+T_f&=20~\text{ps}.
+\end{align*}
+
+Giá trị vận tốc lý thuyết nằm trong khoảng:
+\begin{align*}
+v_{x,\min}&=-0.9283~\text{\AA/ps},\\
+v_{x,\max}&=+0.3283~\text{\AA/ps}.
+\end{align*}
+
+\section{Output và checkpoint}
+
+Production output được tách riêng tại:
+
+\pathx{/Users/hust-hwashin621m/Downloads/research_new_material/AlHfNbTaTiZr_UVNS_MD/outputs/production_np14_20260803_175439}
+
+Các file dự kiến:
+\begin{itemize}[leftmargin=7mm]
+  \item \texttt{lammps.log}: log riêng của run;
+  \item \texttt{launcher.log}: stdout/stderr của MPI launcher;
+  \item \texttt{diagnostics.dat}: step, time, tool COM, target velocity và lực tool;
+  \item \texttt{relax.*.dump}: trajectory cân bằng, có tọa độ, vận tốc và lực;
+  \item \texttt{indent\_UVNS.*.dat}: trajectory cào;
+  \item \texttt{unload.*.dat}: trajectory unload;
+  \item \texttt{restart\_equilibrated}, \texttt{restart\_scratched}, \texttt{restart\_final}: restart checkpoints.
+\end{itemize}
+
+Tại snapshot tạo báo cáo, mới có \texttt{lammps.log} và \texttt{launcher.log}; chưa có restart/dump vì production chưa đến cuối phase cân bằng.
+
+\section{Process và tài nguyên chạy}
+
+Production launcher:
+\begin{verbatim}
+prterun -np 14 --mapby :oversubscribe \\
+  lmp -sf omp -pk omp 1 -screen none \\
+  -log <unique-output>/lammps.log \\
+  -var nrelax 30000 -var nscratch 150000 -var nunload 15000 \\
+  -var miniter 10000 -var maxeval 100000 \\
+  -in Scratch.AlHfNbTaTiZr.UVNS.in
+\end{verbatim}
+
+Snapshot process:
+\begin{itemize}[leftmargin=7mm]
+  \item launcher PID: 4931;
+  \item LAMMPS ranks: PID 4932--4945;
+  \item đúng 14 ranks LAMMPS;
+  \item trạng thái: RUNNING;
+  \item CPU mỗi rank khoảng 95--99\% tại snapshot;
+  \item không có run AlHf khác đồng thời.
+\end{itemize}
+
+\section{Ma trận kiểm chứng}
+
+\begin{longtable}{p{62mm}p{27mm}p{70mm}}
+\toprule
+\textbf{Kiểm tra} & \textbf{Status} & \textbf{Bằng chứng / điều kiện} \\
+\midrule
+\endhead
+Builder chạy được bằng Python environment LAMMPS & \pass & NumPy 2.4.6; sinh 196,560 atoms \\
+Thành phần đẳng nguyên tử & \pass & 32,760 atoms mỗi nguyên tố \\
+LAMMPS parse-only preflight & \pass & preflight v4 hoàn tất, 0 step \\
+14 MPI ranks khởi động & \pass & test 14 ranks hoàn tất \\
+Tool chỉ nhận type 7 & \pass & group tool = type 7 \\
+Không mất nguyên tử ở test ngắn & \pass & test 201 bước không có Lost atoms \\
+Fix UVNS cập nhật mỗi timestep & \pass & test run every 1 hoàn tất; target velocity thay đổi theo thời gian \\
+Không ghi đè output production & \pass & thư mục timestamp riêng \\
+Thermo warning do thứ tự lệnh & \pass & đã đổi thứ tự thermo\_style/thermo\_modify \\
+Production không có lỗi tại snapshot & \pass & không có ERROR/Lost atoms/nan \\
+Production hoàn tất 195,000 dynamic steps & \pending & cần chờ job kết thúc \\
+Restart cuối tồn tại & \pending & chỉ kiểm tra sau unload \\
+Fit $A$, $f$, $v_s$ từ COM tool & \pending & cần đọc diagnostics/dump production \\
+Force và friction coefficient & \pending & cần hậu xử lý sau production \\
+Benchmark vật lý potential & \pending & cần test độc lập cohesive/elastic/surface \\
+\bottomrule
+\end{longtable}
+
+\section{Các lỗi của bản cũ đã được sửa}
+
+\begin{enumerate}[leftmargin=8mm]
+  \item Hai MPI jobs cùng ghi \texttt{log.lammps} và dump: đã tách production output theo timestamp.
+  \item \texttt{group myindentor region indenter}: đã đổi thành group theo type 7.
+  \item \texttt{velocity ... set} chỉ áp dụng một lần: đã dùng cập nhật mỗi timestep trong run.
+  \item \texttt{boundary s p s}: đã đổi sang cell cố định \texttt{f p f} sau khi mở rộng.
+  \item Group thermostat/mobile chồng lấn hoặc bỏ sót: đã tách fixed, thermo và mobile.
+  \item Minimization dừng quá sớm: đã nâng giới hạn lên 10,000 iterations và 100,000 force evaluations.
+  \item Dump chỉ có tọa độ: đã thêm vận tốc và lực.
+  \item Không có checkpoint: đã thêm ba restart files.
+  \item Input/output lẫn với thư mục staging: production chạy trực tiếp trong project và output riêng.
+\end{enumerate}
+
+\section{Giới hạn và cảnh báo khoa học}
+
+\begin{enumerate}[leftmargin=8mm]
+  \item ``LAMMPS chạy không lỗi'' không đồng nghĩa potential đã được xác nhận vật lý.
+  \item Thông số LJ giữa C và sáu nguyên tố cần nguồn hoặc calibration rõ ràng.
+  \item File MEAM local có phần mở rộng Al/Ti; cần xác minh provenance và calibration.
+  \item Cấu hình hiện tại là BCC equiatomic solid solution, không phải nanolaminate nhiều lớp. Nếu mục tiêu khoa học bắt buộc là nanolaminate, cần dựng lại theo bề dày và thành phần từng lớp.
+  \item Nhiệt độ, lực và áp suất cần được kiểm tra hội tụ theo timestep, kích thước mẫu và số MPI.
+  \item Các giá trị force trong production chỉ có ý nghĩa sau khi biết chính xác quy ước dấu: lực tác dụng lên tool hay lực phản lực lên workpiece.
+\end{enumerate}
+
+\section{Tiêu chí chấp nhận production cuối}
+
+Chỉ gọi run là đạt khi tất cả điều kiện sau được kiểm tra:
+\begin{enumerate}[leftmargin=8mm]
+  \item log có dòng hoàn tất và không có lỗi;
+  \item timestep cuối bằng $30,000+150,000+15,000=195,000$ sau reset timestep theo thiết kế;
+  \item đủ restart equilibrated, scratched và final;
+  \item số nguyên tử không đổi trong toàn bộ trajectory;
+  \item không có NaN, Inf hoặc atom loss;
+  \item COM tool fit được $v_s=-0.3$ \AA/ps, $A=2.0$ \AA và $f=0.05$ ps$^{-1}$ trong sai số định trước;
+  \item nhiệt độ workpiece dao động quanh 300 K ở phase NVT;
+  \item energy drift của test NVE độc lập nằm trong ngưỡng chấp nhận;
+  \item chạy lại bằng decomposition MPI khác không làm thay đổi kết luận định lượng vượt sai số;
+  \item potential có benchmark độc lập trước khi diễn giải cơ chế.
+\end{enumerate}
+
+\section{SHA-256 và khả năng tái lập}
+
+\begin{longtable}{p{58mm}p{105mm}}
+\toprule
+\textbf{File} & \textbf{SHA-256} \\
+\midrule
+\endhead
+\texttt{build\_structure.py} & \texttt{127e094c2a87f82d41a49f20c835d8340e3116bac103731bd066bcaa16231018} \\
+\texttt{Scratch.AlHfNbTaTiZr.UVNS.in} & \texttt{55f6eb928609d2933bb386e6ca1071c0118b1f6dba2d4b63debd0a9caa5cc5e0} \\
+\texttt{run\_verified\_np14.sh} & \texttt{1d9c4447568c8067c1f261155b93899f061dc237cb12cc1bbc71d4ef56ad9bd8} \\
+\texttt{AlHfNbTaTiZr.meam} & \texttt{8692498df88b6753d386bf59aae75b631f3a3b1a0f2036e49cb880f0a11e1048} \\
+\texttt{library.meam} & \texttt{dbb8772dc701eaa266718c36aa441f6989675839e7e147ab4b702f068f1c5a62} \\
+\texttt{AlHfNbTaTiZr\_structure\_fixed.lmp} & \texttt{95b02a9898501e071586a57a3ca950fb37959c4681607627e863579af0c19321} \\
+\bottomrule
+\end{longtable}
+
+\section{Phụ lục A: script dựng cấu trúc}
+\lstinputlisting[caption={build\_structure.py}]{/Users/hust-hwashin621m/Downloads/research_new_material/AlHfNbTaTiZr_UVNS_MD/simulation/build_structure.py}
+
+\section{Phụ lục B: input LAMMPS}
+\lstinputlisting[caption={Scratch.AlHfNbTaTiZr.UVNS.in}]{/Users/hust-hwashin621m/Downloads/research_new_material/AlHfNbTaTiZr_UVNS_MD/simulation/Scratch.AlHfNbTaTiZr.UVNS.in}
+
+\section{Phụ lục C: launcher 14 MPI ranks}
+\lstinputlisting[caption={run\_verified\_np14.sh}]{/Users/hust-hwashin621m/Downloads/research_new_material/AlHfNbTaTiZr_UVNS_MD/simulation/run_verified_np14.sh}
+
+\section{Phụ lục D: MEAM parameter file}
+\lstinputlisting[caption={AlHfNbTaTiZr.meam}]{/Users/hust-hwashin621m/Downloads/research_new_material/AlHfNbTaTiZr_UVNS_MD/simulation/AlHfNbTaTiZr.meam}
+
+\section{Phụ lục E: MEAM library file}
+\lstinputlisting[caption={library.meam}]{/Users/hust-hwashin621m/Downloads/research_new_material/AlHfNbTaTiZr_UVNS_MD/simulation/library.meam}
+
+\section{Phụ lục F: log production tại thời điểm snapshot}
+\lstinputlisting[caption={lammps.log snapshot}]{/Users/hust-hwashin621m/Downloads/research_new_material/AlHfNbTaTiZr_UVNS_MD/outputs/production_np14_20260803_175439/lammps.log}
+
+\end{document}

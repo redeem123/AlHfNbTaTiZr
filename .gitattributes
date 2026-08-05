@@ -1,0 +1,26 @@
+# Chuan hoa xuong dong: BAT BUOC cho du an chay tren ca macOS/Linux/WSL2 va Windows.
+# Neu khong co dong nay, Git tren Windows se doi .sh sang CRLF va WSL2 bao
+#   "bad interpreter: /bin/bash^M"  hoac  "$'\r': command not found".
+* text=auto eol=lf
+
+# Script shell & input LAMMPS: LUON LF
+*.sh      text eol=lf
+*.in      text eol=lf
+*.meam    text eol=lf
+*.py      text eol=lf
+*.yml     text eol=lf
+*.yaml    text eol=lf
+*.md      text eol=lf
+Makefile  text eol=lf
+
+# Script Windows: LUON CRLF
+*.bat     text eol=crlf
+*.ps1     text eol=crlf
+
+# Nhi phan -- khong dung dau
+*.png     binary
+*.jpg     binary
+*.pdf     binary
+*.gz      binary
+*.lmp     binary
+*.dump    binary
