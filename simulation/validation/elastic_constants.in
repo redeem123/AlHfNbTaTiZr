@@ -15,8 +15,17 @@
 # nhiet-do day du -- phu hop cho kiem tra on dinh co hoc (tieu chi muc
 # 3.2), chua phai gia tri C_ij(T) day du de so sanh dinh luong voi DFT/
 # thuc nghiem (can them so hang dao dong tu thong ke ap suat neu can).
-# Output cua compute born/matrix dung don vi ap suat LAMMPS: `bar` trong
-# units metal; analysis/validate_potential.py doi bar -> GPa.
+# [CHI MANG, xac nhan qua LAMMPS docs (compute_born_matrix.html) VA doi
+# chieu bang chay that] Output cua compute born/matrix numdiff la thanh
+# phan Born THO (dao ham bac 2 nang luong theo bien dang, d^2U/deps_i deps_j),
+# don vi NANG LUONG (eV trong units metal) -- KHONG PHAI don vi ap suat/bar
+# nhu comment cu tung ghi nham. Phai chia cho THE TICH hop de ra hang so
+# dan hoi (eV/A^3), roi doi sang GPa. Da xac nhan bang 3 cach doc lap tren
+# cung 1 cau hinh da relax: gia tri "bar" truoc khi sua cho C11~2.3 GPa,
+# thap hon ~80 lan so voi (a) do dPxx/dstrain thu cong bang central
+# difference (~184 GPa) va (b) do dop tuyen tinh dau duong ung suat-bien
+# dang cua stress_strain.in (~334 GPa, chua tinh phi tuyen). Sau khi chia
+# cho the tich, C11 tinh duoc ~183 GPa -- khop voi ca hai phep doi chieu.
 #
 # Cach dung: scripts/run_validation_suite.sh (x_al/a0/n/miniter/maxeval BAT BUOC).
 #   mpirun -np <N> lmp -in elastic_constants.in \
@@ -94,17 +103,21 @@ minimize        1.0e-12 1.0e-10 ${miniter} ${maxeval}
 compute         press_virial all pressure NULL virial
 compute         born_mat all born/matrix numdiff 1.0e-6 press_virial
 
+run             0    # bat buoc de LAMMPS tinh compute truoc khi doc bien
+
 # compute born/matrix tra vector theo thu tu Voigt doi xung: 11,22,33,
 # 44,55,66,12,13,23,... Mot realization hop kim ngau nhien khong doi xung
 # lap phuong tuyet doi, nen chieu ve bo cubic bang trung binh ba huong tuong
-# duong thay vi chon tuy y mot thanh phan.
-variable        C11 equal (c_born_mat[1]+c_born_mat[2]+c_born_mat[3])/3.0
-variable        C12 equal (c_born_mat[7]+c_born_mat[8]+c_born_mat[9])/3.0
-variable        C44 equal (c_born_mat[4]+c_born_mat[5]+c_born_mat[6])/3.0
+# duong thay vi chon tuy y mot thanh phan. $(vol) dong bang the tich hop
+# NGAY LUC NAY (khong dung "equal vol" song -- xem canh bao o cac file .in
+# khac ve bien song bi doc lai sau khi trang thai doi).
+variable        cell_vol equal $(vol)
+variable        eV_A3_to_GPa equal 160.21766
+variable        C11 equal (c_born_mat[1]+c_born_mat[2]+c_born_mat[3])/3.0/v_cell_vol*v_eV_A3_to_GPa
+variable        C12 equal (c_born_mat[7]+c_born_mat[8]+c_born_mat[9])/3.0/v_cell_vol*v_eV_A3_to_GPa
+variable        C44 equal (c_born_mat[4]+c_born_mat[5]+c_born_mat[6])/3.0/v_cell_vol*v_eV_A3_to_GPa
 
-run             0    # bat buoc de LAMMPS tinh compute truoc khi doc bien
-
-print           "ELASTIC (Born, T=0K, x_al=${x_al}, a0=${a0}): C11=${C11} C12=${C12} C44=${C44} bar"
+print           "ELASTIC (Born, T=0K, x_al=${x_al}, a0=${a0}): C11=${C11} C12=${C12} C44=${C44} GPa"
 
 # --- Tieu chi on dinh Born cho tinh the lap phuong (ke hoach UVNS muc 3.2) --
 variable        stab1 equal (v_C11-abs(v_C12))

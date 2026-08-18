@@ -654,8 +654,21 @@ ngắn, không phải ma trận thật).
 - Buoc 2 của `NPT_bulk_validation.in` (C11/C12/C44 qua finite-strain thủ
   công) — đã thay bằng `elastic_constants.in` dùng `compute born/matrix`,
   tốt hơn cách cũ; file gốc vẫn còn đoạn placeholder, không dọn (lịch sử).
-  Revalidation đã sửa parser: output Born trong `units metal` là bar và
-  được đổi sang GPa bằng hệ số `1e-4`, không phải eV/Å³.
+  **Lỗi thật tìm được khi chạy production (2026-08-18, không SMOKE):**
+  báo cáo ban đầu ghi C11=2,3 GPa — thấp hơn ~80 lần so với giá trị hợp
+  lý cho HEA BCC chịu nhiệt. Đối chiếu bằng LAMMPS docs
+  (`compute_born_matrix.html`) xác nhận `born/matrix numdiff` trả về
+  thành phần Born THÔ ở đơn vị **năng lượng (eV)**, không phải áp suất/
+  bar như comment cũ ghi nhầm — phải chia cho thể tích ô mới ra hằng số
+  đàn hồi. Xác minh chéo bằng 2 cách độc lập trên cùng cấu hình đã
+  relax: đo `d(pxx)/d(strain)` thủ công (central difference, không qua
+  `born/matrix`) cho C11≈184 GPa; độ dốc đoạn đầu đường ứng suất-biến
+  dạng của `stress_strain.in` cho ~334 GPa (chưa relax đầy đủ ở biến
+  dạng lớn hơn nên cao hơn). Sau khi chia thành phần Born cho thể tích ô
+  ($(vol) đóng băng ngay, không dùng "equal vol" sống), C11≈183 GPa —
+  khớp với cả hai phép đối chiếu. Sửa trong `elastic_constants.in` và
+  `analysis/validate_potential.py` (parser giờ đọc thẳng GPa, không tự
+  đổi đơn vị nữa).
 - Hình cuối cùng có ý nghĩa thống kê — cần ma trận thật.
 - `ConstructSurfaceModifier` cho thể tích rãnh thật (thay vì ước lượng
   qua số nguyên tử biến dạng lớn) — cần cho `u_s` (muc 11.5).

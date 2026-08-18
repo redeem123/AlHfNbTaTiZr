@@ -37,19 +37,22 @@ def parse_npt(text: str) -> dict:
 
 
 def parse_elastic(text: str) -> dict:
+    # [CHI MANG, xac nhan qua LAMMPS docs + doi chieu bang chay that -- xem
+    # chu thich trong elastic_constants.in] compute born/matrix numdiff tra
+    # thanh phan Born THO trong don vi NANG LUONG (eV), khong phai ap suat/
+    # bar. elastic_constants.in tu chia cho the tich va doi sang GPa truoc
+    # khi in ra, nen parser o day chi doc thang GPa, khong tu doi don vi nua.
     m = _search(
         r"ELASTIC \(Born, T=0K, x_al=[\d.]+, a0=[\d.eE+-]+\): "
-        r"C11=([\d.eE+-]+) C12=([\d.eE+-]+) C44=([\d.eE+-]+) bar",
+        r"C11=([\d.eE+-]+) C12=([\d.eE+-]+) C44=([\d.eE+-]+) GPa",
         text,
     )
     stab = _search(r"ELASTIC_STABILITY: (PASS|FAIL)", text)
     out: dict = {}
     if m:
-        # compute born/matrix follows LAMMPS pressure units: metal = bar.
-        f = 1.0e-4  # bar -> GPa
-        out["C11_GPa"] = float(m.group(1)) * f
-        out["C12_GPa"] = float(m.group(2)) * f
-        out["C44_GPa"] = float(m.group(3)) * f
+        out["C11_GPa"] = float(m.group(1))
+        out["C12_GPa"] = float(m.group(2))
+        out["C44_GPa"] = float(m.group(3))
     if stab:
         out["stability"] = stab.group(1)
     return out
@@ -132,9 +135,15 @@ def main() -> int:
                    abs(results["npt"].get("pressure_bar", float("inf"))) < 1000.0))
     checks.append(("On dinh Born (C11>|C12|, C11+2C12>0, C44>0)",
                     results["elastic"].get("stability") == "PASS"))
-    checks.append(("Cij Born co do lon hop ly (0 < C11,C44 < 1000 GPa)",
-                    0 < results["elastic"].get("C11_GPa", float("nan")) < 1000 and
-                    0 < results["elastic"].get("C44_GPa", float("nan")) < 1000))
+    # [CHI MANG, tim thay bang chay production that (2026-08-18)] Nguong
+    # duoi 0 GPa qua long: mot loi don vi thuc te (chua chia cho the tich)
+    # tung cho C11=2.3 GPa nhung van "PASS" boi vi 0<2.3<1000. Kim loai/hop
+    # kim BCC chiu nhiet (Hf/Nb/Ta/Ti/Zr/Al) co C11 dien hinh ~50-350 GPa;
+    # dat san 10 GPa lam nguong duoi thuc te de bat loi tuong tu trong
+    # tuong lai thay vi chi kiem tra dau duong.
+    checks.append(("Cij Born co do lon hop ly (10 < C11,C44 < 1000 GPa)",
+                    10 < results["elastic"].get("C11_GPa", float("nan")) < 1000 and
+                    10 < results["elastic"].get("C44_GPa", float("nan")) < 1000))
     checks.append(("Surface energy duong va hop ly (0.5-3 J/m^2 dien hinh cho kim loai)",
                     0.2 <= results["surface"].get("gamma_Jm2", -1) <= 5.0))
     checks.append(("Vacancy formation energy duong (0.5-4 eV dien hinh cho kim loai)",
