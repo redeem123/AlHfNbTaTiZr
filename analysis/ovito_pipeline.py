@@ -216,15 +216,19 @@ def main() -> int:
     if not frames:
         print(f"No {args.phase}.*.dump frames found in {run_dir}")
         return 1
-    latest_step, latest_dump = frames[-1]
+    _, latest_dump = frames[-1]
     reference_dump = equil_frames[-1][1]
 
-    print(f"\n=== Atomic strain (frame step={latest_step}, ref={reference_dump.name}) ===")
+    # frames[-1][0] is a huge sentinel step (10**18) for a *.final.dump
+    # (no numeric step in its filename, used only for sort order -- see
+    # logparse.phase_dump_frames), not a real LAMMPS step. Show the
+    # filename instead so it never leaks that internal sentinel value.
+    print(f"\n=== Atomic strain (frame={latest_dump.name}, ref={reference_dump.name}) ===")
     strain = strain_summary(reference_dump, latest_dump, gamma_c=args.gamma_c, a0=args.a0)
     for k, v in strain.items():
         print(f"  {k}: {v}")
 
-    print(f"\n=== DXA (frame step={latest_step}) ===")
+    print(f"\n=== DXA (frame={latest_dump.name}) ===")
     dxa = dxa_analysis(latest_dump, atomic_volume=args.a0**3 / 2.0)
     print(f"  total_line_length: {dxa['total_line_length']:.3f} A")
     print(f"  rho_d: {dxa['rho_d']:.6e} A^-2")

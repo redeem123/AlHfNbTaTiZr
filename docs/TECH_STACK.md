@@ -72,7 +72,7 @@ Với mô hình đã thu nhỏ như đề xuất (~60k nguyên tử, dump mỗi 
 | Linux (Ubuntu 22.04+) | ✅ Hỗ trợ đầy đủ |
 | macOS (Apple Silicon / Intel) | ✅ Hỗ trợ đầy đủ — môi trường gốc |
 | **Windows qua WSL2** | ✅ **Hỗ trợ đầy đủ — đường đi khuyến nghị.** Xem `INSTALL_WINDOWS_WSL2.md` |
-| Windows native | ⚠️ Chạy được nhưng mất tính năng: không có conda `lammps`/`ovito`, thiếu DXA, phải viết lại launcher sang PowerShell |
+| Windows native | ✅ Hỗ trợ đầy đủ kể cả DXA — xác nhận bằng chạy thật 2026-08-18 (LAMMPS qua pip, OVITO qua kênh conda.ovito.org, `mpirun` shim quanh MS-MPI `mpiexec`, ép OpenBLAS thay MKL để tránh crash cứng). Không cần viết lại launcher sang PowerShell. Xem `INSTALL_WINDOWS_WSL2.md` phụ lục A |
 
 ## Quyết định thiết kế
 

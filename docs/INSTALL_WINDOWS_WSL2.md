@@ -216,17 +216,62 @@ Ghim vào Quick Access để dùng lại. Có thể mở PDF/PNG trực tiếp b
 
 ---
 
-## Phụ lục A — Windows native (KHÔNG khuyến nghị)
+## Phụ lục A — Windows native
 
-Chỉ dùng khi không thể bật WSL2 (chính sách IT, máy ảo lồng nhau…).
+Cập nhật 2026-08-18: đã xác minh bằng chạy thật (không chỉ đọc tài liệu) rằng
+production đầy đủ -- kể cả DXA -- CHẠY ĐƯỢC trên Windows native, không cần
+license OVITO Pro. Vẫn nên dùng WSL2 nếu tiện (bash script chạy nguyên xi
+hơn), nhưng phụ lục cũ nói "mất DXA, cần OVITO Pro" là SAI -- xác nhận lại
+dưới đây.
 
-1. **LAMMPS**: tải installer Windows 64-bit từ <https://packages.lammps.org/windows.html> — chọn bản có MPI.
-2. **MS-MPI**: cài cả `msmpisetup.exe` và `msmpisdk.msi` từ Microsoft.
-3. **Python**: Miniforge cho Windows, rồi `pip install -r requirements.txt` (không dùng `environment.yml` được vì thiếu `lammps`/`ovito` cho win-64).
-4. **OVITO**: bản Python trên PyPI là OVITO Basic — **không có DXA**, nên không tính được `ρ_dislocation`. Cần OVITO Pro có license.
-5. **Launcher**: `scripts/run_uvns.sh` sẽ không chạy. Phải viết lại bằng PowerShell, đổi `mpirun -np N` thành `mpiexec -n N`.
-
-Nói ngắn gọn: mất tính năng, mất tương thích script, tốn công bảo trì hai nhánh. Nên dùng WSL2.
+1. **LAMMPS**: `pip install lammps` (gói PyPI chính thức) tải sẵn
+   `lmp.exe` đã build voi MEAM/MANYBODY/OPENMP/EXTRA-COMPUTE (born/matrix)
+   -- không cần tải installer rời. Xac nhan: `lmp -h | grep -iE
+   "meam|born/matrix"`.
+2. **MS-MPI**: cài `msmpisetup.exe`. MS-MPI chỉ cung cấp lệnh `mpiexec`,
+   không co `mpirun` -- cac script trong repo goi `mpirun`. Tao shim:
+   ```
+   mkdir -p ~/bin
+   printf '#!/usr/bin/env bash\nexec "/c/Program Files/Microsoft MPI/Bin/mpiexec.exe" "$@"\n' > ~/bin/mpirun
+   chmod +x ~/bin/mpirun
+   export PATH="$HOME/bin:$PATH"   # them vao PATH truoc khi chay scripts/*.sh
+   ```
+3. **Python 3.11 + OVITO (co DXA thuc)**: Miniforge, roi:
+   ```
+   conda create -n hea-analysis -c conda-forge python=3.11 \
+     "numpy>=1.26,<2.1" "scipy>=1.11" "pandas>=2.1" "matplotlib-base>=3.8" \
+     "pillow>=10.0" tqdm pyyaml "statsmodels>=0.14" "scikit-learn>=1.4" \
+     "pyDOE3>=1.0" -y
+   # QUAN TRONG: OVITO tren kenh conda-forge la ban GUI-ONLY (khong co
+   # "import ovito" duoc) -- da xac nhan bang chay that: khong co file .py
+   # nao trong site-packages, chi co ovito.exe + DLL. Ban co Python module
+   # (bao gom DXA, KHONG can license Pro) nam o kenh rieng cua nha phat
+   # trien: https://www.ovito.org/manual/python/introduction/installation.html
+   conda install -n hea-analysis --strict-channel-priority \
+     -c https://conda.ovito.org -c conda-forge "ovito=3.10" -y
+   "$HOME/miniforge3/envs/hea-analysis/python.exe" -m pip install "ase>=3.23"
+   ```
+4. **[CHI MANG, tim thay bang chay that] Loi crash cung MKL**: moi
+   truong tren co the tu dong chon `liblapack`/`libblas` ban MKL (kenh
+   conda-forge uu tien MKL tren Windows). Ket hop MKL + OVITO (nhieu
+   thu vien native/Qt) gay CRASH CUNG (khong co Python traceback, exit
+   code 127) ngay khi goi `np.linalg.det(...)` -- da xac nhan bang
+   `np.linalg.det(np.eye(3))` don gian cung crash. Trieu chung: chay
+   `analysis/ovito_pipeline.py` hoac `collect_results.py` (khong
+   `--skip-ovito`) tu nhien dung giua chung khong co loi in ra. Sua bang
+   cach ep dung OpenBLAS thay MKL:
+   ```
+   conda install -n hea-analysis -c conda-forge "libblas=*=*openblas" "blas=*=openblas" -y
+   ```
+   Xac minh: `python -c "import numpy as np; print(np.linalg.det(np.eye(3)))"`
+   phai in ra `1.0` khong crash.
+5. **Launcher**: `scripts/run_uvns.sh` va cac script `.sh` khac CHAY DUOC
+   nguyen xi qua Git Bash (di kem Git for Windows) mien la `lmp`/`mpirun`
+   co tren PATH nhu buoc 1-2 o tren. Khong can viet lai sang PowerShell.
+6. **check_env.py**: chay bang Python cua moi truong `hea-analysis`
+   (`"$HOME/miniforge3/envs/hea-analysis/python.exe" scripts/check_env.py`)
+   sau khi da them `lmp`/`mpirun` vao PATH -- se bao OK cho ca LAMMPS,
+   MPI, va OVITO/DXA neu setup dung nhu tren.
 
 ---
 
