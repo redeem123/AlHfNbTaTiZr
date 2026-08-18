@@ -11,8 +11,31 @@
 #   * Nhiet do bao cao tren nhom `mobile` voi DOF dung
 #   * Ho tro huong rung X / Y / Z va che do khong rung (A = 0)
 #
-# !!! CHUA CHAY THU. Kiem cu phap truoc bang:
-#     -var nrelax 500 -var nindent 500 -var nscratch 2000 -var nunload 500
+# Sua them trong ban ra soat 2026-08-05 (sau khi doc lai file nay, TRUOC khi
+# chay duoc, vi sandbox van chua co LAMMPS -- xem cuoi file):
+#   * [CHI MANG MOI] `reset_timestep 0` KHONG tu dong dat lai "time" tich luy
+#     (chi dat lai bo dem step). Pha 3 dung truc tiep bien `time` de tinh
+#     dxT = vs*time va osc = amp*sin(w*time) trong `fix move variable`.
+#     Neu khong dat lai time, luc bat dau Pha 3, time = (thoi gian Pha1 +
+#     Pha2 da tich luy) != 0 -> dao BI TELEPORT ngay buoc dau tien cua Pha 3
+#     toi vi tri dxT(t_tich_luy), tuong duong ve muc do nghiem trong voi loi
+#     1.1 cua v1. Da xac minh hanh vi nay qua tai lieu LAMMPS chinh thuc
+#     (reset_timestep can keyword `time 0.0` de dat lai ca dong ho thoi
+#     gian). Sua: moi `reset_timestep 0` -> `reset_timestep 0 time 0.0`
+#     (ca 3 cho). Loi phu: neu khong sua, cot `time` trong lammps.log cung
+#     KHONG ve 0 dau moi pha -> parser hinh (analysis/) lai phai doan bien
+#     pha bang heuristic mong manh (dung bug B1 da neu trong REVIEW).
+#   * Tham so LJ C-kim loai duoc thay bang bo gia tri co nguon trich dan
+#     (UFF, Rappe et al. 1992) thay vi so "tam" khong nguon -- xem chu thich
+#     ngay truoc pair_coeff ben duoi.
+#   * `gap` tang tu 4.0 -> lon hon ban kinh cat LJ moi (10.0 A) de dam bao
+#     dao KHONG co luc nao tac dung len phoi trong suot Pha 0/1 (minimize +
+#     equilibrate), dung dung muc dich da neu trong REVIEW muc 1.1.
+#
+# Ban 2026-08-05 da chay smoke qua du 5 pha (output ...102841): Qtherm co
+# trong ba phase-log, c_pe_atom co trong dump, khong mat nguyen tu. Sau lan
+# revalidation 2026-08-08, file nay da doi a0/depth/phase/temperature setup;
+# PHAI smoke lai ban hien tai. Production van bi chan boi potential validation.
 #
 # Bien dong lenh bat buoc:
 #   -var outdir   <thu muc output>
@@ -20,11 +43,30 @@
 #   -var seed     <seed van toc>
 #   -var Temp     <nhiet do, K>            vd 100 / 300 / 700
 #   -var depth    <do sau cao, A>          vd 10 / 15 / 20
+#   -var a0       <hang so mang, A>        lay tu NPT cua dung thanh phan/T
 #   -var vs       <toc do cao, A/ps>       vd 0.1 / 0.3 / 0.5
 #   -var amp      <bien do rung, A>        0.0 = khong rung (U=0)
 #   -var freq     <tan so rung, 1/ps>      0.05 = 50 GHz
 #   -var vdir     <huong rung: 1=X 2=Y 3=Z>
 #   -var nrelax nindent nscratch nunload
+#   -var vindent  <do lon toc do an dao, A/ps; launcher tinh tu depth/nindent>
+#   -var dump_every <chu ky dump atomistic, steps>
+#   -var miniter  <so vong toi da cua minimize>       vd 5000 (production) / 200 (smoke)
+#   -var maxeval  <so lan danh gia luc toi da>         vd 20000 (production) / 2000 (smoke)
+#   -var phase    <lech pha rung phi, rad>             0.0 mac dinh; vd PI/2 de kiem tra
+#                                                       phu thuoc pha ban dau (ke hoach UVNS muc 6.3)
+#
+# Sua cho ke hoach "vibration_assisted_nanoscratching" (xem file .md cung cap
+# o goc repo):
+#   * Them ${phase} vao cong thuc rung va tru displacement tai t=0:
+#     osc=amp*[sin(w*time+phase)-sin(phase)], vua kiem tra phase vua khong teleport.
+#   * `fix langevin ... tally yes` + cot Qtherm trong indent.log/
+#     scratch.log/unload.log -- tich luy nang luong thermostat trao doi,
+#     dung cho can bang nang luong Q_thermostat (muc 11.3).
+#   * `compute pe_atom all pe/atom` duoc them vao ca 4 dump (equil/indent/
+#     scratch/unload) -- can cho excess potential energy theo tung nguyen to
+#     E_i^excess = E_i - <E_s(i)^0> (muc 11.4); equil.*.dump la nguon lay
+#     baseline <E_s(i)^0> truoc khi cao.
 # =============================================================================
 
 units           metal
@@ -36,10 +78,17 @@ boundary        p p p
 read_data       ${datafile}
 
 # --- Kich thuoc phoi doc tu file data ------------------------------------
-variable        Lx equal xhi-xlo
-variable        Ly equal yhi-ylo
-variable        Lz equal zhi-zlo
-variable        a0 equal 3.32          # <-- CAP NHAT sau khi chay NPT (muc 1.7)
+group           work type 1 2 3 4 5 6
+# ${a0} la bien command-line bat buoc. Khong hardcode 3.32: do day lop bien
+# va atomic-volume post-processing phai dung cung a0 voi file cau truc.
+
+# Chup anh BIEN NGUYEN TU that truoc change_box. Voi file BCC conventional
+# duoc tao boi build_structure.py, mat tren cung nam tai zhi-a0/2; dung zhi
+# lam mat tu do lam sai do sau danh nghia. bound(work,...) cung tranh doc lai
+# box da them chan khong sau change_box.
+variable        z_surf equal $(bound(work,zmax))
+variable        x_lo   equal $(bound(work,xmin))
+variable        x_hi   equal $(bound(work,xmax))
 
 # --- Them chan khong: 40 A hai dau x, 90 A tren z -------------------------
 variable        pad_x equal 40.0
@@ -47,19 +96,16 @@ variable        pad_z equal 90.0
 change_box      all x delta -${pad_x} ${pad_x} z delta 0 ${pad_z} &
                 boundary f p f units box
 
-variable        z_surf equal ${Lz}                 # cao do mat tu do ban dau
-variable        x_lo   equal 0.0
-variable        x_hi   equal ${Lx}
-
-group           work type 1 2 3 4 5 6
-
 # =============================================================================
 # DAO KIM CUONG -- tao PHIA TREN mat tu do, KHONG cham phoi
 # =============================================================================
 variable        R_tool equal 20.0
-variable        gap    equal 4.0                   # > cutoff LJ (6 A)? xem chu thich
-variable        x_start equal ${x_lo}+0.25*${Lx}   # bat dau o 1/4 chieu dai
-variable        y_ctr   equal 0.5*${Ly}
+variable        lj_cut equal 10.0                  # ban kinh cat lj/cut (xem khoi pair ben duoi)
+variable        gap    equal ${lj_cut}+2.0          # PHAI > lj_cut de dam bao luc = 0 luc tao dao
+                                                     # (2 A du: 12.0 > 10.0 cutoff, xem loi 1.1 cua v1)
+variable        x_start equal ${x_lo}+0.25*(${x_hi}-${x_lo}) # 1/4 chieu dai phoi
+                                                     # dung bounds workpiece da chup, khong dung box co vacuum
+variable        y_ctr   equal 0.5*(ylo+yhi)
 variable        z_tool0 equal ${z_surf}+${R_tool}+${gap}
 
 lattice         diamond 3.567
@@ -75,20 +121,44 @@ mass            5 47.8800     # Ti
 mass            6 91.2200     # Zr
 mass            7 12.0110     # C
 
-# --- Tuong tac -----------------------------------------------------------
-# CANH BAO: sigma C-kim loai duoi day la GIA TRI TAM, chua co nguon.
-# Phai thay bang bo tham so co trich dan truoc khi chay production.
-# (xem docs/REVIEW_va_DE_XUAT_SUA_2026-08-05.md, muc 1.8)
-pair_style      hybrid meam lj/cut 8.0
+# --- Tuong tac C(dao)-kim loai: LJ 12-6, tham so tu UFF (co nguon) --------
+# Nguon: Rappe, Casewit, Colwell, Goddard, Skiff, "UFF, a full periodic
+# table force field...", J. Am. Chem. Soc. 1992, 114, 10024-10039.
+# Gia tri nguyen tu (x1 = khoang cach vdW dong nhat A, D1 = do sau ho eV,
+# lay tu bang tham so UFF, doi don vi 1 kcal/mol = 0.0433641 eV):
+#   C_3  : x1=3.851 A   D1=0.105 kcal/mol
+#   Al3  : x1=4.499 A   D1=0.505 kcal/mol
+#   Ti3+4: x1=3.175 A   D1=0.017 kcal/mol
+#   Zr3+4: x1=3.124 A   D1=0.069 kcal/mol
+#   Nb3+5: x1=3.165 A   D1=0.059 kcal/mol
+#   Ta3+5: x1=3.170 A   D1=0.081 kcal/mol
+#   Hf3+4: x1=3.141 A   D1=0.072 kcal/mol
+# Ket hop cap C-kim loai theo dung quy tac UFF (trung binh NHAN, khong phai
+# Lorentz-Berthelot): r_min(ij) = sqrt(x1_i*x1_j), D(ij) = sqrt(D1_i*D1_j).
+# Doi r_min -> sigma cho LJ 12-6 chuan: sigma = r_min / 2^(1/6) = r_min*0.890899.
+# Eps/sigma ket qua (eV, A) -- tinh lai duoc tu 2 dong tren, xem
+# docs/REVIEW_va_DE_XUAT_SUA_2026-08-05.md muc 1.8 de kiem tra so:
+#   Al-C: eps=0.009986  sigma=3.708
+#   Hf-C: eps=0.003771  sigma=3.098
+#   Nb-C: eps=0.003414  sigma=3.110
+#   Ta-C: eps=0.004000  sigma=3.113
+#   Ti-C: eps=0.001832  sigma=3.115
+#   Zr-C: eps=0.003692  sigma=3.090
+# Day la tuong tac van der Waals YEU (~0.002-0.01 eV) -- dao ung xu gan
+# nhu mot thanh chan day thuan tuy, KHONG bia them ket dinh (adhesion)
+# manh. Day la lua chon bao thu, de bao ve truoc reviewer, thay cho
+# phuong an "tam" khong nguon truoc day.
+pair_style      hybrid meam lj/cut ${lj_cut}
 pair_coeff      * * meam library.meam Al Hf Nb Ta Ti Zr AlHfNbTaTiZr.meam &
                 Al Hf Nb Ta Ti Zr NULL
-pair_coeff      1 7 lj/cut 0.0450 2.85 8.0
-pair_coeff      2 7 lj/cut 0.0500 2.95 8.0
-pair_coeff      3 7 lj/cut 0.0480 2.85 8.0
-pair_coeff      4 7 lj/cut 0.0410 2.90 8.0
-pair_coeff      5 7 lj/cut 0.0460 2.80 8.0
-pair_coeff      6 7 lj/cut 0.0490 3.00 8.0
+pair_coeff      1 7 lj/cut 0.009986 3.708 ${lj_cut}
+pair_coeff      2 7 lj/cut 0.003771 3.098 ${lj_cut}
+pair_coeff      3 7 lj/cut 0.003414 3.110 ${lj_cut}
+pair_coeff      4 7 lj/cut 0.004000 3.113 ${lj_cut}
+pair_coeff      5 7 lj/cut 0.001832 3.115 ${lj_cut}
+pair_coeff      6 7 lj/cut 0.003692 3.090 ${lj_cut}
 pair_coeff      7 7 none
+pair_modify     pair lj/cut shift yes    # tranh gian doan nang luong o ban kinh cat
 
 group           tool type 7
 
@@ -113,7 +183,11 @@ group           newton subtract  work  fixed therm
 group           mobile union     newton therm      # tat ca nguyen tu phoi tu do
 
 # --- Kiem tra: in so nguyen tu moi nhom (doc lai trong log) ---------------
-print           "GROUPS: fixed / therm / newton -- xem so lieu ngay tren dong nay"
+variable        n_fixed  equal count(fixed)
+variable        n_therm  equal count(therm)
+variable        n_newton equal count(newton)
+variable        n_mobile equal count(mobile)
+print           "GROUPS: fixed=${n_fixed} therm=${n_therm} newton=${n_newton} mobile=${n_mobile}"
 
 neighbor        2.0 bin
 neigh_modify    every 1 delay 0 check yes
@@ -122,6 +196,10 @@ timestep        0.001
 # --- Nhiet do voi DOF DUNG ------------------------------------------------
 compute         T_mob mobile temp
 compute_modify  T_mob dynamic/dof yes
+
+# --- The nang tung nguyen tu -- dung cho excess energy theo nguyen to
+# (ke hoach UVNS muc 11.4). Duoc ghi vao ca 4 dump ben duoi.
+compute         pe_atom all pe/atom
 
 # --- Do luc tren dao: store/force PHAI khai bao TRUOC moi fix rang buoc ----
 fix             tool_raw  tool store/force
@@ -135,7 +213,9 @@ variable        ty equal xcm(tool,y)
 variable        tz equal xcm(tool,z)
 
 thermo          200
-thermo_style    custom step time c_T_mob pe ke etotal press v_tx v_ty v_tz v_Fx v_Fy v_Fz
+# Khong bao cao pressure cua hop slab+vacuum+dao: dai luong do khong co nghia
+# bulk va gay warning do temperature compute chi thuoc nhom mobile.
+thermo_style    custom step time c_T_mob pe ke etotal v_tx v_ty v_tz v_Fx v_Fy v_Fz
 thermo_modify   temp T_mob lost error flush yes
 
 shell           mkdir -p ${outdir}
@@ -148,55 +228,94 @@ fix             hold_0 tool  setforce 0.0 0.0 0.0
 
 min_style       cg
 min_modify      line quadratic
-minimize        1.0e-10 1.0e-8 5000 20000
+# Truoc day hardcode "5000 20000" -- khong tham so hoa duoc, nen phep thu
+# nhanh (SMOKE=1 scripts/run_uvns.sh, chi rut ngan nrelax/nindent/nscratch/
+# nunload) van phai cho toi 5000 vong minimize (~4 phut/400 vong do tren
+# WSL2, ~50 phut neu khong hoi tu som) truoc khi thay bat cu ket qua nao --
+# da xac minh bang chay that. Tham so hoa qua -var miniter/maxeval, mac
+# dinh giu nguyen 5000/20000 cho production.
+minimize        1.0e-10 1.0e-8 ${miniter} ${maxeval}
 
 # =============================================================================
 # PHA 1 -- can bang nhiet (toan bo phoi duoi NVT)
 # =============================================================================
-velocity        mobile create $(2.0*v_Temp) ${seed} mom yes rot no dist gaussian
+# `velocity create` tu rescale chinh xac nhom mobile ve ${Temp}. He so 2 cu
+# chi bu cho mot temperature compute sai gom fixed/tool; voi T_mob no tao soc
+# nhiet 2T khong can thiet.
+velocity        mobile create ${Temp} ${seed} mom yes rot no dist gaussian
 velocity        fixed  set 0.0 0.0 0.0
 velocity        tool   set 0.0 0.0 0.0
 
 fix             equil mobile nvt temp ${Temp} ${Temp} 0.1
-dump            d_eq all custom 5000 ${outdir}/equil.*.dump id type x y z
+# Write an equilibration reference even when nrelax < dump_every (SMOKE).
+dump            d_eq all custom ${dump_every} ${outdir}/equil.*.dump id type x y z c_pe_atom
 dump_modify     d_eq sort id
 run             ${nrelax}
+write_dump      all custom ${outdir}/equil.final.dump id type x y z c_pe_atom
 undump          d_eq
 unfix           equil
 write_restart   ${outdir}/restart_equil
-reset_timestep  0
+reset_timestep  0 time 0.0
 
 # =============================================================================
 # PHA 2 -- AN DAO XUONG toi do sau ${depth}
-#   quang duong can di = gap + depth ; toc do = (gap+depth)/(nindent*dt)
 # =============================================================================
 unfix           hold_0
 fix             nve_new newton nve
 fix             nve_th  therm  nve
-fix             lang_th therm  langevin ${Temp} ${Temp} 0.1 $(v_seed+1) zero yes
+# [Sua sau khi chay that -- xem REVIEW muc 8.9] `fix_modify lang_th energy
+# yes` KHONG duoc ho tro boi fix langevin trong ban LAMMPS nay (ERROR: Fix
+# lang_th langevin does not support fix_modify energy command). Co che
+# dung de tich luy nang luong thermostat cua rieng fix langevin la tu
+# khoa `tally yes` ngay trong lenh fix (khac voi fix_modify energy, dung
+# cho cac fix khac nhu wall/indent).
+fix             lang_th therm  langevin ${Temp} ${Temp} 0.1 $(v_seed+1) zero yes tally yes
+variable        Qtherm equal f_lang_th   # eV, trao doi tich luy theo quy uoc dau cua LAMMPS
 
-variable        v_ind equal -(v_gap+v_depth)/(v_nindent*dt)
-fix             tool_ind tool move linear 0.0 0.0 ${v_ind} units box
+# [CHI MANG, tim thay bang chay that -- xem REVIEW muc 8.9] Ban truoc tinh
+# toc do tiep can bang v_ind = -(gap+depth)/(nindent*dt) -- toc do TY LE
+# NGHICH voi nindent. Voi smoke test (nindent=200), cong thuc nay ep toc do
+# len ~135 A/ps (chay that: c_T_mob nhay len 15881 K ngay step 0 cua Pha 3,
+# roi "ERROR: Lost atoms" -- nguyen tu bi ban ra ngoai mien tinh). Sua bang
+# 2 buoc, tach hoan toan toc do tiep can khoi gap/nindent:
+#   (a) dich chuyen TUC THOI qua vung chan khong (tu vi tri tao dao ban dau
+#       toi dung ban kinh cat LJ) bang displace_atoms -- day la bien doi
+#       hinh hoc thuan tuy (khong co nguyen tu nao o do de tuong tac), an
+#       toan o BAT KY khoang cach nao, khong lien quan gi den ${nindent}.
+#   (b) dao tiep can vung tiep xuc voi TOC DO CO DINH (khong con phu thuoc
+#       gap/nindent) -- gia tri thuc te cho MD nanoindentation, ~1-2 A/ps.
+#       ${nindent} qua nho (vd smoke test) chi khien dao chua kip toi do
+#       sau ${depth} muc tieu (an toan) thay vi ep toc do len phi thuc.
+#       San xuat: chon -var nindent >= (lj_cut+depth)/1.5/0.001 de toi that
+#       do sau ${depth} (vd depth=15 -> nindent >= 16667).
+variable        z_gap_lo equal ${z_surf}+${R_tool}+${lj_cut}
+variable        z_gap_hi equal ${z_surf}+${R_tool}+${gap}
+displace_atoms  tool move 0.0 0.0 $(v_z_gap_lo-v_z_gap_hi) units box
+
+# ${vindent} duoc launcher tinh de dat CHINH XAC ${depth} o production ma
+# van giu toc do an an toan o smoke test ngan.
+variable        v_approach equal -${vindent}
+fix             tool_ind tool move linear 0.0 0.0 ${v_approach} units box
 
 fix             log_ind all print 100 &
-  "$(step) $(time) $(v_tx) $(v_ty) $(v_tz) $(v_Fx) $(v_Fy) $(v_Fz) $(c_T_mob)" &
+  "$(step) $(time) $(v_tx) $(v_ty) $(v_tz) $(v_Fx) $(v_Fy) $(v_Fz) $(c_T_mob) $(v_Qtherm)" &
   file ${outdir}/indent.log screen no &
-  title "step time tool_x tool_y tool_z Fx Fy Fz T"
+  title "step time tool_x tool_y tool_z Fx Fy Fz T Qtherm"
 
-dump            d_ind all custom 2500 ${outdir}/indent.*.dump id type x y z
+dump            d_ind all custom ${dump_every} ${outdir}/indent.*.dump id type x y z c_pe_atom
 dump_modify     d_ind sort id
 run             ${nindent}
+write_dump      all custom ${outdir}/indent.final.dump id type x y z c_pe_atom
 undump          d_ind
 unfix           tool_ind
 unfix           log_ind
 write_restart   ${outdir}/restart_indented
-reset_timestep  0
+reset_timestep  0 time 0.0
 
 # =============================================================================
 # PHA 3 -- CAO co rung sieu am (UVNS)
-#   x(t) = vs*t + A*sin(2*pi*f*t)      [huong rung X]
-#   y(t) =       A*sin(2*pi*f*t)       [huong rung Y]
-#   z(t) =       A*sin(2*pi*f*t)       [huong rung Z]
+#   q(t) = A*[sin(2*pi*f*t+phase)-sin(phase)]  (q(0)=0)
+#   x(t) = vs*t + q(t) [rung X]; y(t)=q(t) [rung Y]; z(t)=q(t) [rung Z]
 #   amp = 0  ->  cao thong thuong (U = 0)
 # =============================================================================
 variable        PI equal 3.141592653589793
@@ -206,9 +325,13 @@ variable        w  equal 2.0*${PI}*${freq}
 variable        dxT equal ${vs}*time
 variable        vxT equal ${vs}
 
-# thanh phan rung, bat theo vdir
-variable        osc  equal ${amp}*sin(${w}*time)
-variable        dosc equal ${amp}*${w}*cos(${w}*time)
+# thanh phan rung, bat theo vdir. ${phase} (rad) cho phep kiem tra ket qua
+# co phu thuoc pha rung ban dau hay khong (ke hoach UVNS muc 6.3, vd
+# phase=0 va phase=PI/2).
+# Tru gia tri tai t=0 de displacement bat dau CHINH XAC bang 0 voi moi phase;
+# neu khong, phase != 0 lam dao teleport A*sin(phase) luc bat dau scratching.
+variable        osc  equal ${amp}*(sin(${w}*time+${phase})-sin(${phase}))
+variable        dosc equal ${amp}*${w}*cos(${w}*time+${phase})
 
 if "${vdir} == 1" then &
   "variable dx equal v_dxT+v_osc"  "variable vx equal v_vxT+v_dosc" &
@@ -223,25 +346,28 @@ if "${vdir} == 3" then &
   "variable dy equal 0.0"          "variable vy equal 0.0" &
   "variable dz equal v_osc"        "variable vz equal v_dosc"
 
-# HSR = 2*pi*f*A / vs  ; HSR > 1 => dao TACH khoi phoi moi chu ky
-variable        HSR equal ${w}*${amp}/${vs}
-print           "UVNS: vs=${vs} A/ps  A=${amp} A  f=${freq} /ps  dir=${vdir}  HSR=${HSR}"
+# Pi_v = 2*pi*f*A/vs la ty so van toc. >1 chi cho phep van toc tuc thoi dao
+# dao chieu theo huong rung X; contact intermittency phai do bang D_c, khong
+# duoc suy ra tu Pi_v mot minh (dac biet voi rung Y/Z).
+variable        Pi_v equal ${w}*${amp}/${vs}
+print           "UVNS: vs=${vs} A/ps  A=${amp} A  f=${freq} /ps  dir=${vdir}  phase=${phase} rad  Pi_v=${Pi_v}"
 
 fix             tool_move tool move variable v_dx v_dy v_dz v_vx v_vy v_vz
 
 fix             log_scr all print 100 &
-  "$(step) $(time) $(v_tx) $(v_ty) $(v_tz) $(v_Fx) $(v_Fy) $(v_Fz) $(c_T_mob)" &
+  "$(step) $(time) $(v_tx) $(v_ty) $(v_tz) $(v_Fx) $(v_Fy) $(v_Fz) $(c_T_mob) $(v_Qtherm)" &
   file ${outdir}/scratch.log screen no &
-  title "step time tool_x tool_y tool_z Fx Fy Fz T"
+  title "step time tool_x tool_y tool_z Fx Fy Fz T Qtherm"
 
-dump            d_scr all custom 2500 ${outdir}/scratch.*.dump id type x y z
+dump            d_scr all custom ${dump_every} ${outdir}/scratch.*.dump id type x y z c_pe_atom
 dump_modify     d_scr sort id
 run             ${nscratch}
+write_dump      all custom ${outdir}/scratch.final.dump id type x y z c_pe_atom
 undump          d_scr
 unfix           log_scr
 unfix           tool_move
 write_restart   ${outdir}/restart_scratched
-reset_timestep  0
+reset_timestep  0 time 0.0
 
 # =============================================================================
 # PHA 4 -- rut dao + hoi phuc dan hoi
@@ -249,12 +375,13 @@ reset_timestep  0
 variable        v_un equal 2.0
 fix             tool_up tool move linear 0.0 0.0 ${v_un} units box
 fix             log_un all print 100 &
-  "$(step) $(time) $(v_tx) $(v_ty) $(v_tz) $(v_Fx) $(v_Fy) $(v_Fz) $(c_T_mob)" &
+  "$(step) $(time) $(v_tx) $(v_ty) $(v_tz) $(v_Fx) $(v_Fy) $(v_Fz) $(c_T_mob) $(v_Qtherm)" &
   file ${outdir}/unload.log screen no &
-  title "step time tool_x tool_y tool_z Fx Fy Fz T"
-dump            d_un all custom 2500 ${outdir}/unload.*.dump id type x y z
+  title "step time tool_x tool_y tool_z Fx Fy Fz T Qtherm"
+dump            d_un all custom ${dump_every} ${outdir}/unload.*.dump id type x y z c_pe_atom
 dump_modify     d_un sort id
 run             ${nunload}
+write_dump      all custom ${outdir}/unload.final.dump id type x y z c_pe_atom
 undump          d_un
 unfix           log_un
 unfix           tool_up

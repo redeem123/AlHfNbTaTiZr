@@ -33,7 +33,7 @@ Toàn bộ thành phần phần mềm của dự án, vì sao chọn, và ghi ch
 | **LAMMPS** | `2025.07.22` | Nhân mô phỏng MD | Cùng phiên bản với run tham chiếu (`22 Jul 2025 - Update 4`). Bắt buộc có gói **MANYBODY** (pair `meam`) và **OPENMP**. Bản `apt install lammps` của Ubuntu thường thiếu MEAM — dùng conda-forge. |
 | **OpenMPI** | `>=4.1` | Song song hóa MPI | Đổi sang `mpich` nếu OpenMPI lỗi trên WSL2. LAMMPS scale gần tuyến tính tới ~16 rank cho hệ 200k nguyên tử. |
 | **Python** | `3.11` | Toàn bộ pre/post-processing | 3.12+ chưa được OVITO 3.10 hỗ trợ chính thức. |
-| **NumPy** | `>=1.26,<2.1` | Xử lý mảng | Ghim `<2.1` vì OVITO 3.10 chưa tương thích hoàn toàn NumPy 2.x. |
+| **NumPy** | `>=1.26,<2.1` | Xử lý mảng | Ghim `<2.1` theo môi trường OVITO hiện tại. |
 | **SciPy** | `>=1.11` | `savgol_filter` làm mượt đường lực; `median_filter` cho bản đồ bề mặt | |
 | **OVITO (Python)** | `3.10` | Phân tích cấu trúc + render | **Phải lấy từ conda-forge**, không phải PyPI. Bản PyPI là OVITO Basic, **thiếu `DislocationAnalysisModifier` (DXA)** → không tính được `ρ_dislocation`. |
 | **Matplotlib** | `>=3.8` | Toàn bộ hình 2D | Cần `layout="constrained"` (3.6+). Xuất PDF với `pdf.fonttype=42` để font editable trong Illustrator. |
@@ -48,11 +48,11 @@ Toàn bộ thành phần phần mềm của dự án, vì sao chọn, và ghi ch
 
 | File | Nội dung | Trạng thái |
 |---|---|---|
-| `simulation/library.meam` | Tham số MEAM đơn nguyên tố cho Al, Hf, Nb, Ta, Ti, Zr | ⚠️ **Chưa có nguồn trích dẫn** |
-| `simulation/AlHfNbTaTiZr.meam` | Tham số cặp 2NN-MEAM (15 cặp, `lattce = b2`), `rc = 5.0 Å` | ⚠️ **Chưa có nguồn trích dẫn** |
-| LJ C–kim loại (nội tuyến trong `.in`) | Tương tác dao kim cương ↔ phôi | ⚠️ **Giá trị tạm, chưa kiểm chứng** — xem `REVIEW…md` mục 1.8 |
+| `simulation/library.meam` | Tham số MEAM đơn nguyên tố cho Al, Hf, Nb, Ta, Ti, Zr | Header ghi Huang et al., *Materials & Design* 2021, 202, 109560; cần kiểm tra phạm vi áp dụng của từng nguyên tố |
+| `simulation/AlHfNbTaTiZr.meam` | Tham số cặp 2NN-MEAM (15 cặp, `lattce = b2`), `rc = 5.0 Å` | ⚠️ Provenance/calibration của toàn bộ cross-term 6 nguyên tố chưa được xác minh |
+| LJ C–kim loại (nội tuyến trong `.in`) | Tương tác dao kim cương ↔ phôi | Tham số UFF theo Rappé et al. (1992), phối trộn hình học UFF; vẫn cần sensitivity analysis trước công bố. |
 
-> **Việc chặn trước khi nộp bài:** phải xác định nguồn gốc cả ba mục trên và ghi vào `docs/POTENTIAL_VALIDATION.md`, kèm kiểm định a₀, C₁₁/C₁₂/C₄₄ so với DFT/thực nghiệm.
+> **Việc chặn trước khi nộp bài:** phải xác minh nguồn/cách ghép toàn bộ cross-term 6 nguyên tố và ghi vào `docs/POTENTIAL_VALIDATION.md`, kèm kiểm định a₀, C₁₁/C₁₂/C₄₄ so với DFT/thực nghiệm.
 
 ## Hiệu năng đo được (máy gốc: Apple Silicon, 14 rank MPI)
 
@@ -82,4 +82,4 @@ Với mô hình đã thu nhỏ như đề xuất (~60k nguyên tử, dump mỗi 
 
 **Vì sao không dùng Docker?** Cấu hình MPI và pinning CPU trong container trên Windows phức tạp, và mất khoảng 10–20 % hiệu năng. WSL2 + conda đơn giản và nhanh hơn cho khối lượng công việc này.
 
-**Vì sao file cấu trúc `.lmp` không được commit?** 7,7 MB, và tái tạo được hoàn toàn từ `build_structure.py` với `seed = 42`. Commit binary sinh ra được là phản mẫu (anti-pattern).
+**Vì sao file cấu trúc `.lmp` không được commit?** Có thể tái tạo từ `build_structure.py --a0 <validated>` (và `A0=<validated> scripts/gen_seed_structures.sh` cho S1..S5) với seed cố định; `a0` phải được ghi trong run metadata. Commit binary sinh ra được là phản mẫu (anti-pattern).

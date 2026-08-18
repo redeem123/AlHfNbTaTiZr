@@ -83,7 +83,7 @@ Rồi làm theo [`docs/INSTALL_WINDOWS_WSL2.md`](docs/INSTALL_WINDOWS_WSL2.md) t
 | Nội dung | Dung lượng | Lý do |
 |---|---|---|
 | `outputs/` (dump, restart, log 304 MB) | ~7,9 GB | Kết quả chạy được, và vốn đã sinh từ input **có lỗi** |
-| `simulation/*.lmp` | 7,7 MB | Tái tạo bằng `python simulation/build_structure.py` (seed 42) |
+| `simulation/*.lmp` | 7,7 MB | Tái tạo bằng `python simulation/build_structure.py --a0 <validated>` (seed 42) |
 | `archive/latex_aux/` | ~60 KB | Rác biên dịch LaTeX |
 
 Dữ liệu tham chiếu đã được nén lại và **có** trong repo tại `reference/` (156 KB) để so sánh trước/sau khi sửa. Bản gốc `outputs/` vẫn nằm nguyên trên máy Mac của bạn — không có gì bị xóa.

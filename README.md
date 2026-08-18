@@ -2,44 +2,48 @@
 
 Mô phỏng động lực học phân tử (MD) quá trình **cào xước nano có hỗ trợ rung siêu âm** (Ultrasonic Vibration-assisted Nano-Scratching, UVNS) trên hợp kim entropi cao chịu nhiệt BCC **AlₓHfNbTaTiZr**.
 
-Mục tiêu khoa học: xác định ảnh hưởng của hàm lượng Al, nhiệt độ, tải pháp tuyến, tốc độ cào và **hướng rung siêu âm** đến chuyển tiếp cơ chế từ *biến dạng dẻo cày rãnh* sang *phá hủy giòn*. Chi tiết: [`docs/paper_plan/research_paper_plan.pdf`](docs/paper_plan/research_paper_plan.pdf).
+**Kế hoạch nghiên cứu hiện hành**: [`AlHfNbTaTiZr_vibration_assisted_nanoscratching_plan.md`](AlHfNbTaTiZr_vibration_assisted_nanoscratching_plan.md) — câu hỏi trung tâm: rung cưỡng bức làm giảm lực cào chủ yếu do **contact intermittency** (tiếp xúc gián đoạn) hay do **defect-mediated plasticity** (biến dạng dẻo do khuyết tật thay đổi)? Kế hoạch này **thay thế** thiết kế Al×T×depth cũ ở [`docs/paper_plan/`](docs/paper_plan/) (giữ lại làm tham chiếu lịch sử).
 
 ---
 
 ## ⚠️ Trạng thái dự án — đọc trước khi chạy
 
-Repo này chứa **hai thế hệ** input mô phỏng:
+`simulation/Scratch.UVNS.v2.in` là input LAMMPS đang dùng. Bản trước revalidation đã chạy smoke qua đủ 5 pha trên LAMMPS 29 Aug 2024 (MEAM 6 nguyên tố, MPI+OpenMP); launcher hiện còn tự kiểm completion marker, `Qtherm`, `c_pe_atom` và các final reference dumps. Các sửa vật lý 2026-08-08 (a0 bắt buộc, độ sâu/phase/force sign/composition validation) cần smoke lại trước production. Input v1 chỉ giữ làm lịch sử.
 
-| File | Trạng thái | Dùng khi nào |
-|---|---|---|
-| `simulation/Scratch.UVNS.v2.in` | ✅ **Bản đang phát triển** | Dùng cái này |
-| `simulation/Scratch.AlHfNbTaTiZr.UVNS.in` | ❌ **Có lỗi vật lý nghiêm trọng** | Chỉ giữ để tham chiếu lịch sử |
+Toàn bộ lịch sử sửa lỗi (14+ lỗi mô phỏng, 14 lỗi vẽ hình, và các lỗi chỉ lộ ra khi chạy LAMMPS thật — biến "sống" bị tưởng nhầm là ảnh chụp, `reset_timestep` không tự đặt lại đồng hồ thời gian, `fix langevin` cần từ khóa `tally yes` thay vì `fix_modify energy yes`, v.v.): **[`docs/REVIEW_va_DE_XUAT_SUA_2026-08-05.md`](docs/REVIEW_va_DE_XUAT_SUA_2026-08-05.md)**.
 
-Bản v1 có ba lỗi chí mạng khiến mọi kết quả đã chạy **không dùng được**: dao được tạo xuyên vào trong phôi, cào vào cạnh mẫu thay vì mặt trên, và thermostat đặt cách vùng cào 180 Å. Phân tích đầy đủ (14 lỗi mô phỏng + 14 lỗi vẽ hình): **[`docs/REVIEW_va_DE_XUAT_SUA_2026-08-05.md`](docs/REVIEW_va_DE_XUAT_SUA_2026-08-05.md)**.
-
-> Bản v2 **chưa được chạy thử**. Chạy `SMOKE=1 scripts/run_uvns.sh` để kiểm cú pháp trước khi chạy production.
+> Chạy production thật (ma trận 12–20 run) nên thực hiện trên máy đủ mạnh (vd Mac np=14) — đo thật trên WSL2 dùng để phát triển: ~0,55 s/bước cho 60k nguyên tử/2 rank ⇒ ~56 giờ/run, không khả thi để chạy ma trận đầy đủ ở đó.
 
 ---
 
+> **Production gate:** do not launch pilot/main matrices unless the current smoke checks pass, the non-smoke validation report for the exact composition and temperature is PASS, and the six-element MEAM provenance is documented.
+
 ## Bắt đầu nhanh
 
-**Windows:** làm theo **[`docs/INSTALL_WINDOWS_WSL2.md`](docs/INSTALL_WINDOWS_WSL2.md)** trước (WSL2 + Miniforge), rồi quay lại đây.
-
-**Linux / macOS / WSL2:**
+**Windows:** làm theo **[`docs/INSTALL_WINDOWS_WSL2.md`](docs/INSTALL_WINDOWS_WSL2.md)** trước (WSL2 + Miniforge/apt), rồi quay lại đây.
 
 ```bash
 git clone https://github.com/redeem123/AlHfNbTaTiZr.git
 cd AlHfNbTaTiZr
 
-mamba env create -f environment.yml     # hoặc: conda env create -f environment.yml
-conda activate hea-md
-
-python scripts/check_env.py             # kiểm tra LAMMPS + MEAM + MPI + OVITO/DXA
-python simulation/build_structure.py    # sinh cấu trúc (KHÔNG có trong repo)
+python scripts/check_env.py                    # kiểm tra LAMMPS + MEAM + MPI + OVITO/DXA
+SMOKE=1 scripts/run_validation_suite.sh         # chỉ kiểm cú pháp validation
+TEMP=300 scripts/run_validation_suite.sh        # chạy NPT + validation thật, lấy a0(T)
+python simulation/build_structure.py --a0 <a0_từ_validation>
+A0=<a0_từ_validation> scripts/gen_seed_structures.sh
+# Existing simulation/structures/S1.lmp..S5.lmp embed a0=3.32 and must be regenerated after validation.
 
 chmod +x scripts/*.sh
-SMOKE=1 scripts/run_uvns.sh             # chạy thử 30 giây
-NP=14 scripts/run_uvns.sh               # chạy thật
+SMOKE=1 scripts/run_uvns.sh                     # syntax smoke; tự dùng a0=3.32 tạm
+A0=<a0_từ_validation> NP=14 scripts/run_uvns.sh # production 1 run
+
+A0=<a0> scripts/run_pilot.sh                    # pilot 6 nonzero-frequency/nonzero-amplitude cases
+python analysis/collect_results.py "outputs/*pilot*" --skip-ovito --out outputs/pilot_results.csv
+CONDITION_RATIOS='C0:0 C1:<r1> C2:<r2> C3:<r3>' A0=<a0> scripts/run_matrix_vibration.sh
+
+python analysis/collect_results.py              # gom ma trận chính -> outputs/results.csv
+python analysis/stats_seeds.py outputs/results.csv
+python analysis/fig01_force.py                  # + fig02_contact / fig03_strain / fig04_dislocation_energy
 ```
 
 ---
@@ -48,27 +52,40 @@ NP=14 scripts/run_uvns.sh               # chạy thật
 
 ```
 ├── simulation/
-│   ├── Scratch.UVNS.v2.in            ← input LAMMPS đang dùng (đã tham số hóa)
+│   ├── Scratch.UVNS.v2.in            ← input LAMMPS đang dùng; cần smoke lại sau revalidation
 │   ├── Scratch.AlHfNbTaTiZr.UVNS.in  ← v1, có lỗi, giữ để tham chiếu
-│   ├── build_structure.py            ← sinh BCC ngẫu nhiên đẳng nguyên tử (seed 42)
-│   ├── library.meam                  ← tham số MEAM đơn nguyên tố
-│   ├── AlHfNbTaTiZr.meam             ← tham số cặp 2NN-MEAM
-│   └── run_verified_np14.sh          ← launcher cũ (path cứng — KHÔNG chạy trên máy mới)
+│   ├── build_structure.py            ← sinh BCC ngẫu nhiên, tham số hóa x_Al/kích thước/seed
+│   ├── NPT_bulk_validation.in        ← đo a0(T) cân bằng (bước 1 của kiểm định thế)
+│   ├── validation/                   ← elastic_constants / surface_energy / vacancy_energy / stress_strain (.in)
+│   ├── structures/                   ← S1..S5, cấu hình hóa học độc lập (sinh bởi gen_seed_structures.sh)
+│   ├── library.meam, AlHfNbTaTiZr.meam
+│   └── run_verified_np14.sh          ← ĐÃ THAY THẾ bởi scripts/run_uvns.sh, giữ để tái lập lịch sử
 ├── scripts/
-│   ├── run_uvns.sh                   ← launcher chính, tham số hóa, đa nền tảng
-│   ├── run_matrix.sh                 ← chạy ma trận DoE 18 run
-│   └── check_env.py                  ← kiểm tra môi trường
+│   ├── run_uvns.sh                   ← launcher chính, tham số hóa đầy đủ (DATAFILE/PHASE/AMP/FREQ/...)
+│   ├── run_pilot.sh                  ← pilot 6 case (2 tần số × 3 biên độ, mục 6.1)
+│   ├── run_matrix_vibration.sh       ← ma trận chính C0-C3 × 5 seed (mục 7) — kế hoạch hiện hành
+│   ├── run_matrix.sh                 ← ĐÃ THAY THẾ, ma trận Al×T×depth của kế hoạch cũ
+│   ├── run_validation_suite.sh       ← chạy toàn bộ bộ kiểm định thế + gom báo cáo
+│   ├── gen_seed_structures.sh        ← sinh S1..S5
+│   └── check_env.py
 ├── analysis/
-│   ├── paperstyle.py                 ← style + helper vẽ hình chuẩn tạp chí
-│   └── plot_uvns_progress.py         ← script vẽ cũ (14 bug đã liệt kê trong REVIEW)
+│   ├── logparse.py                   ← parser log/dump dùng chung (thuần numpy, không kéo OVITO)
+│   ├── metrics.py                    ← lực, contact duty cycle D_c, F_t,contact (mục 8)
+│   ├── ovito_pipeline.py             ← atomic strain/D²min/participation ratio (mục 9), DXA (mục 10)
+│   ├── collect_results.py            ← gom 1 dòng/run → outputs/results.csv
+│   ├── stats_seeds.py                ← paired-seed, bootstrap CI 95%, Cohen's d (mục 13)
+│   ├── figutils.py, paperstyle.py    ← helper vẽ hình chuẩn tạp chí
+│   ├── fig01_force.py … fig04_dislocation_energy.py  ← 4 hình chính (mục 14)
+│   ├── check_bcc_fraction.py         ← kiểm tỷ lệ BCC trước khi tin DXA (mục 10.5)
+│   ├── validate_potential.py         ← gom PASS/FAIL vào từng thư mục outputs/validation_*/
+│   └── plot_uvns_progress.py         ← hình QA/theo dõi tiến độ 1 run (KHÔNG phải 1 trong 4 hình chính)
 ├── reference/                        ← dữ liệu run production nén lại (156 KB)
-├── figures/                          ← hình đối chứng "trước khi sửa"
 ├── docs/
-│   ├── REVIEW_va_DE_XUAT_SUA_*.md    ← ★ rà soát đầy đủ + kế hoạch sửa
+│   ├── REVIEW_va_DE_XUAT_SUA_*.md    ← ★ rà soát đầy đủ + toàn bộ lịch sử sửa lỗi (đọc trước)
 │   ├── INSTALL_WINDOWS_WSL2.md       ← ★ cài đặt trên Windows
-│   ├── TECH_STACK.md                 ← thành phần phần mềm, phiên bản, hiệu năng
-│   └── paper_plan/                   ← kế hoạch bài báo + technical report (LaTeX + PDF)
-├── outputs/                          ← kết quả chạy (ĐÃ GITIGNORE — không lên repo)
+│   ├── TECH_STACK.md
+│   └── paper_plan/                   ← kế hoạch bài báo CŨ (Al×T×depth) — lịch sử, không dùng nữa
+├── outputs/                          ← kết quả chạy (ĐÃ GITIGNORE)
 └── archive/                          ← script/file cũ, giữ để truy vết
 ```
 
@@ -77,59 +94,39 @@ NP=14 scripts/run_uvns.sh               # chạy thật
 `scripts/run_uvns.sh` nhận tham số qua biến môi trường:
 
 ```bash
-TEMP=700 AMP=0 DEPTH=20 VS=0.5 VDIR=2 NP=14 scripts/run_uvns.sh
+A0=<a0_700K> TEMP=700 AMP=0 DEPTH=20 VS=0.5 VDIR=2 DATAFILE=structures/S3.lmp NP=14 scripts/run_uvns.sh
 ```
 
 | Biến | Mặc định | Ý nghĩa |
 |---|---|---|
 | `NP` | số nhân | số tiến trình MPI |
+| `DATAFILE` | cấu trúc mặc định | file `.lmp`, tương đối so với `simulation/` — vd `structures/S3.lmp` |
 | `TEMP` | `300` | nhiệt độ (K) — 100 / 300 / 700 |
-| `DEPTH` | `15` | độ sâu cào (Å) — 10 / 15 / 20 |
+| `A0` | không có | hằng số mạng BCC đã kiểm định (Å); phải khớp `a0=` trong header DATAFILE |
+| `DEPTH` | `15` | độ sâu cào danh nghĩa h₀ (Å) |
 | `VS` | `0.3` | tốc độ cào (Å/ps) |
-| `AMP` | `2.0` | biên độ rung (Å); **`0` = không rung (U=0)** |
-| `FREQ` | `0.05` | tần số rung (1/ps) — 0,05 = 50 GHz |
-| `VDIR` | `1` | hướng rung: `1`=X dọc, `2`=Y ngang, `3`=Z nén đứng |
+| `AMP` | `2.0` | biên độ rung (Å); **`0` = không rung (C0)** |
+| `FREQ` | `0.05` | tần số rung (1/ps); C0 dùng `AMP=0` nên analysis tự coi frequency hiệu dụng = 0 |
+| `VDIR` | `1` | hướng rung: `1`=X dọc, `2`=Y ngang, `3`=Z pháp tuyến |
+| `PHASE` | `0.0` | lệch pha rung ban đầu φ (rad) |
 | `SEED` | `482748` | seed vận tốc |
-| `SMOKE` | `0` | `1` = chạy rất ngắn để kiểm cú pháp |
+| `DUMP_EVERY` | `2500` | khoảng cách dump nguyên tử (steps); smoke mặc định 100 |
+| `SMOKE` | `0` | `1` = chạy rất ngắn để kiểm cú pháp; output không có giá trị vật lý |
 
-Chuyển động dao trong pha cào:
-
-$$x(t) = v_s t + A\sin(2\pi f t), \qquad v_x(t) = v_s + 2\pi f A\cos(2\pi f t)$$
-
-Tỷ số **HSR = 2πfA / v_s** quyết định dao có **tách khỏi phôi** mỗi chu kỳ hay không. Với mặc định (A=2 Å, f=0,05/ps, v=0,3 Å/ps) thì HSR = **2,09 > 1** → chế độ *separation-type UVNS*. Giá trị này được in ra log mỗi lần chạy.
-
-## Ngân sách tính toán
-
-| | Mô hình hiện tại | Sau khi thu nhỏ (đề xuất) |
-|---|---|---|
-| Số nguyên tử | 216.470 | ~60.000 |
-| Thời gian / run (14 core) | ~8,5 giờ | ~2 giờ |
-| Dung lượng dump / run | ~8 GB | ~0,7 GB |
-| Ma trận Giai đoạn 1 | 54 run → ~28 ngày, 430 GB | 18 run → ~36 giờ, 13 GB |
-
-Chi tiết cắt giảm: `docs/REVIEW…md` mục 4.
+Chuyển động rung dùng displacement liên tục tại đầu pha: $q(t)=A[\sin(2\pi f t+\varphi)-\sin\varphi]$; rung X có $x(t)=v_st+q(t)$. Tỷ số **Π_v = 2πfA/v_s** là tỷ số vận tốc, không tự nó chứng minh tách tiếp xúc; trạng thái C1–C3 phải phân loại từ $D_c$ đo được.
 
 ## Dữ liệu tham chiếu
 
-`reference/production_np14_20260803_201350/` chứa bản nén của run production ngày 2026-08-03 (dùng input v1 **có lỗi**) làm mốc so sánh trước/sau khi sửa:
-
-- `thermo.csv.gz` — dữ liệu thermo đã lọc trùng, gán nhãn pha (304 MB → 51 KB)
-- `diagnostics.csv.gz` — quỹ đạo & lực trên dao, đã bỏ dòng lặp đôi
-- `lammps_setup_head.log` — phần đầu log, giữ thông tin cấu hình
-
-Toàn bộ dump/restart (~8 GB) **không** được commit — xem `.gitignore`.
+`reference/production_np14_20260803_201350/` chứa bản nén của run production ngày 2026-08-03 (dùng input v1 **có lỗi**) làm mốc so sánh trước/sau khi sửa. Toàn bộ dump/restart thật (~8 GB/run) **không** được commit — xem `.gitignore`.
 
 ## Việc cần làm
 
-- [ ] Chạy NPT bulk lấy a₀(300 K) — hiện dùng 3,32 Å, áp suất dư ~1 GPa cho thấy sai
-- [ ] Xác định nguồn trích dẫn cho thế MEAM và tham số LJ C–kim loại
-- [ ] Kiểm định thế: C₁₁/C₁₂/C₄₄ so với DFT/thực nghiệm
-- [ ] Chạy thử `Scratch.UVNS.v2.in` (chưa được thực thi lần nào)
-- [ ] Thu nhỏ mô hình xuống ~60k nguyên tử + kiểm tra hội tụ kích thước
-- [ ] Viết lại pipeline phân tích: parser theo pha, OVITO CNA/DXA/Strain/Surface
-- [ ] Tham số hóa `build_structure.py` theo x = 0 / 0,5 / 1,0
-- [ ] Dựng 8 hình theo roadmap trong kế hoạch bài báo
+- [ ] Chạy `TEMP=<T> scripts/run_validation_suite.sh` **thật** (không SMOKE) cho từng nhiệt độ production để lấy a₀(T); truyền đúng giá trị qua `A0=` khi sinh cấu trúc/chạy UVNS (launcher chặn production nếu thiếu)
+- [ ] Chạy `scripts/run_pilot.sh` thật, phân tích D_c để chốt tham số C0–C3
+- [ ] Chạy `scripts/run_matrix_vibration.sh` thật trên máy đủ mạnh (20 run, ~vài ngày)
+- [ ] `ConstructSurfaceModifier` cho thể tích rãnh thật (cần cho specific scratching energy u_s)
+- [ ] Hoàn thiện panel còn thiếu trong 4 hình chính sau khi có dữ liệu ma trận thật
 
 ## Giấy phép & trích dẫn
 
-Chưa chọn giấy phép. Tham số MEAM **không phải** sản phẩm của dự án này — phải truy nguồn và trích dẫn tác giả gốc trước khi công bố.
+Chưa chọn giấy phép. `simulation/library.meam` ghi nguồn Huang et al., *Materials & Design* 2021, 202, 109560 (doi:10.1016/j.matdes.2021.109560), nhưng provenance/calibration của toàn bộ cross-term mở rộng Al–Hf–Nb–Ta–Ti–Zr trong `AlHfNbTaTiZr.meam` vẫn phải xác minh trước khi công bố. Tham số LJ C–kim loại lấy từ UFF (Rappé et al., *J. Am. Chem. Soc.* 1992, 114, 10024–10039).

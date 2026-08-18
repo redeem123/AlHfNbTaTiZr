@@ -33,8 +33,8 @@ def report(status: str, name: str, detail: str = "") -> None:
 
 def check_python() -> None:
     v = sys.version_info
-    if (v.major, v.minor) < (3, 10):
-        report(FAIL, "Python", f"{v.major}.{v.minor} — can >= 3.10")
+    if (v.major, v.minor) < (3, 11):
+        report(FAIL, "Python", f"{v.major}.{v.minor} — can >= 3.11")
     else:
         report(OK, "Python", f"{v.major}.{v.minor}.{v.micro}")
 
@@ -45,7 +45,15 @@ def check_packages() -> None:
     for mod in required:
         try:
             m = importlib.import_module(mod)
-            report(OK, mod, getattr(m, "__version__", ""))
+            version = getattr(m, "__version__", "")
+            if mod == "numpy":
+                try:
+                    major_minor = tuple(int(p) for p in version.split(".")[:2])
+                except ValueError:
+                    major_minor = (0, 0)
+                report(OK if (1, 26) <= major_minor < (2, 1) else FAIL, mod, version)
+            else:
+                report(OK, mod, version)
         except ImportError:
             report(FAIL, mod, "thieu — pip/conda install")
     for mod in optional:
@@ -57,7 +65,8 @@ def check_packages() -> None:
 
 
 def check_lammps() -> None:
-    lmp = shutil.which("lmp") or shutil.which("lmp_serial") or shutil.which("lmp_mpi")
+    lmp = (shutil.which("lmp") or shutil.which("lmp.exe") or
+           shutil.which("lmp_serial") or shutil.which("lmp_mpi"))
     if not lmp:
         report(FAIL, "LAMMPS (lmp)", "khong tim thay trong PATH")
         return
@@ -77,18 +86,60 @@ def check_lammps() -> None:
                        ("nvt", "BAT BUOC"),
                        ("langevin", "BAT BUOC — thermostat vo")]:
         report(OK if style in low else FAIL, f"  pair/fix {style}", "" if style in low else why)
+    report(OK if "born/matrix" in low else WARN, "  compute born/matrix",
+           "" if "born/matrix" in low else "thieu — elastic validation se khong chay")
     if "omp" not in low:
-        report(WARN, "  goi OPENMP", "khong co — bo co '-sf omp' trong run_uvns.sh")
+        report(WARN, "  goi OPENMP", "khong co — launcher se tu dong chay khong co -sf omp")
+
+    # Some distro builds compile legacy MEAM with maxelt=5. A help-text check
+    # cannot detect that compile-time limit, so run a zero-step six-element
+    # parse against this repository's potential files.
+    probe = """units metal
+atom_style atomic
+boundary p p p
+lattice bcc 3.32
+region b block 0 1 0 1 0 1 units lattice
+create_box 6 b
+create_atoms 1 box
+mass 1 26.9815
+mass 2 178.49
+mass 3 92.906
+mass 4 180.95
+mass 5 47.88
+mass 6 91.22
+pair_style meam
+pair_coeff * * library.meam Al Hf Nb Ta Ti Zr AlHfNbTaTiZr.meam Al Hf Nb Ta Ti Zr
+run 0
+"""
+    try:
+        probe_path = ROOT / "simulation" / ".check_env_meam.in"
+        probe_path.write_text(probe, encoding="utf-8")
+        try:
+            result = subprocess.run([lmp, "-screen", "none", "-log", "none", "-in", probe_path.name],
+                                    cwd=probe_path.parent, capture_output=True, text=True,
+                                    timeout=120)
+        finally:
+            try:
+                probe_path.unlink()
+            except FileNotFoundError:
+                pass
+        detail = (result.stdout + result.stderr).strip().splitlines()
+        report(OK if result.returncode == 0 else FAIL, "  MEAM 6-element probe",
+               "" if result.returncode == 0 else (detail[-1][:100] if detail else "failed"))
+    except Exception as exc:  # noqa: BLE001
+        report(FAIL, "  MEAM 6-element probe", str(exc))
 
 
 def check_mpi() -> None:
-    mpi = shutil.which("mpirun") or shutil.which("mpiexec")
+    mpi = (shutil.which("mpirun") or shutil.which("mpirun.exe") or
+           shutil.which("mpiexec") or shutil.which("mpiexec.exe"))
     if not mpi:
         report(FAIL, "MPI (mpirun)", "khong tim thay")
         return
     try:
-        out = subprocess.run([mpi, "--version"], capture_output=True, text=True,
-                             timeout=30).stdout.splitlines()[0]
+        version_lines = subprocess.run([mpi, "--version"], capture_output=True, text=True,
+                                       timeout=30).stdout.splitlines()
+        out = version_lines[0] if version_lines else ""
     except Exception:                            # noqa: BLE001
         out = ""
     report(OK, "MPI (mpirun)", f"{mpi}  {out[:50]}")
@@ -124,7 +175,7 @@ def check_files() -> None:
         elif required:
             report(FAIL, Path(rel).name, "THIEU")
         else:
-            report(WARN, Path(rel).name, "chua sinh — chay: python simulation/build_structure.py")
+            report(WARN, Path(rel).name, "chua sinh — chay build_structure.py --a0 <validated>")
 
 
 def check_disk() -> None:
@@ -146,7 +197,7 @@ def main() -> int:
         print(f"{_fail} loi CHAN, {_warn} canh bao. Xem docs/INSTALL_WINDOWS_WSL2.md")
         return 1
     print(f"Moi truong san sang. ({_warn} canh bao)")
-    print("Buoc tiep theo:  SMOKE=1 scripts/run_uvns.sh")
+    print("Buoc tiep theo:  SMOKE=1 scripts/run_validation_suite.sh, roi SMOKE=1 scripts/run_uvns.sh")
     return 0
 
 

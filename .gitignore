@@ -15,9 +15,13 @@ log.lammps
 !reference/**/*.log
 
 # =============================================================================
-# File cau truc SINH RA tu build_structure.py (tai tao bang seed co dinh)
-# =============================================================================
+# File cau truc SINH RA tu build_structure.py / gen_seed_structures.sh (tai
+# tao bang seed co dinh). `simulation/*.lmp` KHONG khop file trong thu muc
+# con (glob khong bang qua "/") -- them **/*.lmp de simulation/structures/
+# (S1..S5.lmp sinh boi gen_seed_structures.sh) cung duoc loai, xac minh
+# bang git check-ignore that.
 simulation/*.lmp
+simulation/**/*.lmp
 simulation/-p/
 
 # =============================================================================

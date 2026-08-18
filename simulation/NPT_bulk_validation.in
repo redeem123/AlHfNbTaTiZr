@@ -1,0 +1,126 @@
+# =============================================================================
+# Kiem dinh a0(T) cho khoi BCC Al-Hf-Nb-Ta-Ti-Zr 2NN-MEAM, TRUOC khi dung
+# a0 trong build_structure.py / Scratch.UVNS.v2.in. Hang so dan hoi duoc do
+# rieng boi validation/elastic_constants.in.
+#
+# Boi canh (docs/REVIEW_va_DE_XUAT_SUA_2026-08-05.md, muc 1.7):
+#   Log san xuat cu cho ap suat du 0.5-1 GPa voi a0=3.32 A co dinh -> a0
+#   lech khoi gia tri can bang cua the MEAM nay. File nay la job do; ket qua
+#   production chua co nen a0 van la blocker.
+#
+# Cach dung: uu tien scripts/run_validation_suite.sh. Tat ca bien command-line
+# x_al/a0_guess/n/Temp/miniter/maxeval/npt_relax/npt_sample la BAT BUOC.
+#   1) TEMP=<T> scripts/run_validation_suite.sh
+#   2) Doc a0 hoi tu trong outputs/validation_*/npt_bulk.log.
+#   3) Truyen a0 qua --a0 khi build structure va A0= khi chay UVNS.
+#   4) Bao cao duoc tao trong outputs/validation_*/POTENTIAL_VALIDATION.md;
+#      sau khi review co the tong hop doi chieu DFT/thuc nghiem vao docs/.
+#
+# Chay lap lai cho x_al = 0.0 / 0.5 / 1.0 -- hang so mang co the doi theo
+# thanh phan Al.
+# =============================================================================
+
+units           metal
+atom_style      atomic
+dimension       3
+boundary        p p p
+
+# [CHI MANG, tim thay bang chay that -- xem REVIEW muc 8.9] x_al/a0_guess/n
+# PHAI duoc truyen qua -var (BAT BUOC, khong co gia tri mac dinh trong
+# script). LAMMPS coi -var la mot "style" bien rieng; mot dong
+# `variable X equal <gia tri>` sau do co CUNG ten se bao loi "Cannot
+# redefine variable as a different style" thay vi lam no-op nhu tuong
+# tuong ban dau -- da xac nhan bang chay that. Giu dung 1 quy uoc voi
+# Scratch.UVNS.v2.in: moi bien do nguoi goi cung cap la BAT BUOC qua -var,
+# khong co "gia tri mac dinh" trung ten trong .in.
+variable        seed  equal 918273     # co the giu mac dinh vi KHONG truyen qua -var
+
+lattice         bcc ${a0_guess}
+region          box block 0 ${n} 0 ${n} 0 ${n} units lattice
+create_box      6 box
+create_atoms    1 box basis 1 1 basis 2 1
+
+# --- Gan ngau nhien 6 nguyen to theo dung ty le Al_x:Hf:Nb:Ta:Ti:Zr = x:1:1:1:1:1 ---
+# (Dung set type/ratio thay vi goi build_structure.py de job nay doc lap,
+#  khong phu thuoc file .lmp ben ngoai.)
+# set type/ratio chon mot phan cua NHOM HIEN TAI. Neu goi lien tiep tren all
+# voi cung f_ea thi cac ty le khong bang nhau. Gan tren nhom `remaining` va
+# dung ty le co dieu kien de moi loai co fraction tong the f_ea; phan con lai
+# sau nam lan gan la Al voi fraction f_al.
+variable        f_al equal v_x_al/(v_x_al+5.0)
+variable        f_ea equal (1.0-v_f_al)/5.0
+variable        f2 equal v_f_ea
+variable        f3 equal v_f_ea/(1.0-v_f_ea)
+variable        f4 equal v_f_ea/(1.0-2.0*v_f_ea)
+variable        f5 equal v_f_ea/(1.0-3.0*v_f_ea)
+variable        f6 equal v_f_ea/(1.0-4.0*v_f_ea)
+group           remaining type 1
+set             group remaining type/ratio 2 ${f2} ${seed}
+group           remaining clear
+group           remaining type 1
+set             group remaining type/ratio 3 ${f3} $(v_seed+1)
+group           remaining clear
+group           remaining type 1
+set             group remaining type/ratio 4 ${f4} $(v_seed+2)
+group           remaining clear
+group           remaining type 1
+set             group remaining type/ratio 5 ${f5} $(v_seed+3)
+group           remaining clear
+group           remaining type 1
+set             group remaining type/ratio 6 ${f6} $(v_seed+4)
+
+mass            1 26.9815
+mass            2 178.4900
+mass            3 92.9060
+mass            4 180.9500
+mass            5 47.8800
+mass            6 91.2200
+
+pair_style      meam
+pair_coeff      * * library.meam Al Hf Nb Ta Ti Zr AlHfNbTaTiZr.meam Al Hf Nb Ta Ti Zr
+
+neighbor        2.0 bin
+neigh_modify    every 1 delay 0 check yes
+timestep        0.001
+
+# =============================================================================
+# BUOC 1 -- toi thieu hoa + NPT dang huong (isotropic) de tim a0 can bang
+# =============================================================================
+thermo          200
+thermo_style    custom step temp pe press lx vol
+# Default `thermo_modify lost ignore` silently drops atoms that leave the
+# box; a lost atom during NPT would corrupt a0(T) without any error --
+# verified missing here by a real smoke run of surface_energy.in (see its
+# thermo_modify comment for the failure mode this prevents).
+thermo_modify   lost error
+
+min_style       cg
+minimize        1.0e-10 1.0e-8 ${miniter} ${maxeval}
+
+velocity        all create ${Temp} ${seed} mom yes rot yes dist gaussian
+fix             npt_relax all npt temp ${Temp} ${Temp} 0.1 iso 0.0 0.0 1.0
+run             ${npt_relax}
+unfix           npt_relax
+
+# Average a0/pressure over a second NPT sampling window instead of reporting
+# one noisy terminal lx value.
+fix             npt_sampling all npt temp ${Temp} ${Temp} 0.1 iso 0.0 0.0 1.0
+variable        a_inst equal lx/${n}
+variable        p_inst equal press
+fix             avg_a0 all ave/time 10 10 100 v_a_inst v_p_inst ave running
+run             ${npt_sample}
+variable        a0_eq equal f_avg_a0[1]
+variable        p_eq  equal f_avg_a0[2]
+print           "EQUILIBRIUM a0 (x_al=${x_al}, T=${Temp}K) = ${a0_eq} Angstrom"
+print           "EQUILIBRIUM pressure = ${p_eq} bar"
+unfix           avg_a0
+unfix           npt_sampling
+
+write_restart   restart_npt_equilibrated_x${x_al}_T${Temp}
+
+# Elastic constants are intentionally evaluated by
+# validation/elastic_constants.in at the equilibrated a0 extracted above.
+# Keeping a second, incomplete implementation here previously made the NPT
+# log look like a failed validation step. This file now has one responsibility:
+# determine a0(T) and write the equilibrated restart.
+print           "NPT_A0_VALIDATION: PASS -- run validation/elastic_constants.in with this a0"

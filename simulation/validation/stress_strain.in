@@ -1,0 +1,136 @@
+# =============================================================================
+# Duong ung suat-bien dang (keo doc truc x + cat don gian xy), 0K quasi-
+# static, cho khoi BCC Al_x-Hf-Nb-Ta-Ti-Zr 2NN-MEAM (ke hoach UVNS muc 3.1,
+# item 5).
+#
+# Phuong phap: moi buoc tang bien dang mot luong nho co dinh (change_box),
+# roi minimize vi tri nguyen tu tai bien dang moi (khong dong luc hoc/
+# nhiet -- duong 0K "quasi-static", chuan cho kiem tra "hanh vi phi vat
+# ly" cua the theo muc 3.2, khong phai duong ung suat-bien dang huu han-
+# nhiet-do/toc do bien dang thuc).
+#
+# Tieu chi dung (muc 3.2): "duong ung suat-bien dang xuat hien hanh vi phi
+# vat ly" -- kiem tra bang mat (khong tu dong hoa duoc de dang) hoac bang
+# nguong don gian: ung suat khong duoc am lien tuc, khong duoc nhay bac
+# dot ngot lon bat thuong trong vung bien dang nho (<2%).
+#
+# Cach dung: scripts/run_validation_suite.sh (them miniter/maxeval/strain_steps/
+# step_miniter/step_maxeval BAT BUOC).
+#   mpirun -np <N> lmp -in stress_strain.in -var x_al 1.0 -var a0 3.32 -var n 10
+#
+# Luu y: `clear` giua 2 pha (keo/cat) KHONG xoa cac bien -var (chi xoa
+# bien kieu "atomfile") -- da kiem tra tai lieu LAMMPS chinh thuc, nen
+# ${x_al} van dung duoc sau `clear` de dat ten file restart.
+#
+# Ket qua: hai khoi dong "TENSILE i=... strain_x=... sigma_xx_GPa=..." va
+# "SHEAR i=... gamma_xy=... tau_xy_GPa=..." trong log -- ve bang
+# analysis/validate_potential.py hoac tay.
+# =============================================================================
+
+units           metal
+atom_style      atomic
+dimension       3
+boundary        p p p
+
+# x_al/a0/n BAT BUOC qua -var (khong dat gia tri mac dinh trung ten -- xem
+# docs/REVIEW_va_DE_XUAT_SUA_2026-08-05.md muc 8.9).
+variable        seed  equal 918273     # KHONG truyen qua -var, giu mac dinh duoc
+
+lattice         bcc ${a0}
+region          box block 0 ${n} 0 ${n} 0 ${n} units lattice
+create_box      6 box
+create_atoms    1 box basis 1 1 basis 2 1
+
+variable        f_al equal v_x_al/(v_x_al+5.0)
+variable        f_ea equal (1.0-v_f_al)/5.0
+variable        f2 equal v_f_ea
+variable        f3 equal v_f_ea/(1.0-v_f_ea)
+variable        f4 equal v_f_ea/(1.0-2.0*v_f_ea)
+variable        f5 equal v_f_ea/(1.0-3.0*v_f_ea)
+variable        f6 equal v_f_ea/(1.0-4.0*v_f_ea)
+group           remaining type 1
+set             group remaining type/ratio 2 ${f2} ${seed}
+group           remaining clear
+group           remaining type 1
+set             group remaining type/ratio 3 ${f3} $(v_seed+1)
+group           remaining clear
+group           remaining type 1
+set             group remaining type/ratio 4 ${f4} $(v_seed+2)
+group           remaining clear
+group           remaining type 1
+set             group remaining type/ratio 5 ${f5} $(v_seed+3)
+group           remaining clear
+group           remaining type 1
+set             group remaining type/ratio 6 ${f6} $(v_seed+4)
+
+mass            1 26.9815
+mass            2 178.4900
+mass            3 92.9060
+mass            4 180.9500
+mass            5 47.8800
+mass            6 91.2200
+
+pair_style      meam
+pair_coeff      * * library.meam Al Hf Nb Ta Ti Zr AlHfNbTaTiZr.meam Al Hf Nb Ta Ti Zr
+
+neighbor        2.0 bin
+neigh_modify    every 1 delay 0 check yes
+thermo          0
+thermo_modify   lost error
+
+min_style       cg
+minimize        1.0e-12 1.0e-10 ${miniter} ${maxeval}
+write_restart   restart_stress_strain_ref_x${x_al}
+
+# =============================================================================
+# KEO doc truc x, 0.5% moi buoc, toi 10% (20 buoc)
+# =============================================================================
+# $(...) dong bang lx0 NGAY BAY GIO -- "equal lx" (song) se doc lai lx MOI
+# sau moi change_box trong vong lap, khien strain_x luon in ra 0 (cung loi
+# nhu vacancy_energy.in, xem REVIEW muc 8.9).
+variable        lx0 equal $(lx)
+variable        i loop ${strain_steps}
+label           loop_tensile
+  change_box    all x scale 1.005 remap units box
+  minimize      1.0e-10 1.0e-8 ${step_miniter} ${step_maxeval}
+  variable      strain_x equal lx/${lx0}-1.0
+  variable      sxx_GPa  equal -pxx/10000.0    # bar -> GPa
+  print         "TENSILE i=${i} strain_x=${strain_x} sigma_xx_GPa=${sxx_GPa}"
+next            i
+jump            SELF loop_tensile
+
+write_restart   restart_stress_strain_tensile_x${x_al}
+
+# =============================================================================
+# CAT don gian xy: nap lai cau truc tham chieu (chua bien dang), bat
+# triclinic, tang tilt xy tung buoc nho, toi ~10% bien dang cat
+# =============================================================================
+clear
+units           metal
+atom_style      atomic
+dimension       3
+boundary        p p p
+read_restart    restart_stress_strain_ref_x${x_al}
+
+pair_style      meam
+pair_coeff      * * library.meam Al Hf Nb Ta Ti Zr AlHfNbTaTiZr.meam Al Hf Nb Ta Ti Zr
+neighbor        2.0 bin
+neigh_modify    every 1 delay 0 check yes
+thermo          0
+thermo_modify   lost error
+
+change_box      all triclinic
+variable        ly0 equal $(ly)   # dong bang NGAY -- xem chu thich o lx0 phia tren
+variable        dxy equal 0.005*v_ly0    # 0.5% gamma_xy moi buoc
+
+variable        j loop ${strain_steps}
+label           loop_shear
+  change_box    all xy delta ${dxy} remap units box
+  minimize      1.0e-10 1.0e-8 ${step_miniter} ${step_maxeval}
+  variable      gamma_xy equal xy/${ly0}
+  variable      txy_GPa  equal -pxy/10000.0
+  print         "SHEAR j=${j} gamma_xy=${gamma_xy} tau_xy_GPa=${txy_GPa}"
+next            j
+jump            SELF loop_shear
+
+write_restart   restart_stress_strain_shear_x${x_al}

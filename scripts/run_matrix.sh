@@ -1,9 +1,16 @@
 #!/usr/bin/env bash
 # =============================================================================
-# Chay ma tran mo phong Giai doan 1 (rut gon) cua ke hoach bai bao.
+# DA THAY THE boi scripts/run_matrix_vibration.sh (2026-08-05). Ke hoach
+# bai bao cu (Al content x T x depth, docs/paper_plan/research_paper_plan.tex)
+# da duoc thay bang ke hoach co che hoc sau hon
+# (AlHfNbTaTiZr_vibration_assisted_nanoscratching_plan.md: contact
+# intermittency vs. defect-mediated plasticity). Giu lai file nay CHI de
+# tham chieu lich su / tai lap ma tran Al/T/depth cu neu can -- KHONG dung
+# cho nghien cuu moi.
 #
-#   scripts/run_matrix.sh              # chay that
-#   DRYRUN=1 scripts/run_matrix.sh     # chi in ra se chay gi
+# Chay ma tran mo phong Giai doan 1 (rut gon) cua ke hoach bai bao CU.
+#
+#   DRYRUN=1 scripts/run_matrix.sh     # chi in ra lich su; execution bi chan
 #
 # Ma tran rut gon: 3 nhiet do x 2 che do rung x 3 do sau = 18 run
 # (xem docs/REVIEW_va_DE_XUAT_SUA_2026-08-05.md muc 4 ve ngan sach tinh toan)
@@ -15,6 +22,12 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 DRYRUN="${DRYRUN:-0}"
+[[ "$DRYRUN" =~ ^[01]$ ]] || { echo "LOI: DRYRUN phai la 0 hoac 1." >&2; exit 1; }
+if [[ "$DRYRUN" != "1" ]]; then
+  echo "LOI: legacy matrix spans multiple temperatures but accepts only one A0." >&2
+  echo "Use run_matrix_vibration.sh or run each temperature with its validated A0." >&2
+  exit 1
+fi
 LOG="$ROOT/outputs/matrix_$(date +%Y%m%d_%H%M%S).log"
 mkdir -p "$ROOT/outputs"
 

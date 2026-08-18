@@ -143,9 +143,11 @@ python -c "from ovito.modifiers import DislocationAnalysisModifier; print('DXA O
 File cấu trúc (~7,7 MB) **không nằm trong repo** — nó được sinh lại từ seed cố định để tránh phình repo:
 
 ```bash
-python simulation/build_structure.py
-# Generated 196560 workpiece atoms
-# Box: 215.80 x 139.44 x 119.52 Angstrom
+SMOKE=1 scripts/run_validation_suite.sh   # syntax-only validation
+scripts/run_validation_suite.sh           # production validation; note a0 equilibrium
+python simulation/build_structure.py --a0 <a0_equilibrium>
+A0=<a0_equilibrium> scripts/gen_seed_structures.sh  # regenerate paired S1..S5 too
+# Generated 60480 workpiece atoms with the validated lattice constant
 ```
 
 Chạy thử 30 giây để kiểm cú pháp input:
@@ -158,9 +160,9 @@ SMOKE=1 scripts/run_uvns.sh
 Nếu chạy trót lọt, chạy thật:
 
 ```bash
-NP=14 scripts/run_uvns.sh                       # mặc định: 300 K, có rung, hướng X
-NP=14 TEMP=700 AMP=0 scripts/run_uvns.sh        # 700 K, KHÔNG rung (đối chứng U=0)
-NP=14 VDIR=3 TAG=peening scripts/run_uvns.sh    # rung theo phương Z
+A0=<a0_equilibrium> NP=14 scripts/run_uvns.sh                       # 300 K, rung X
+A0=<a0_equilibrium_700K> NP=14 TEMP=700 AMP=0 scripts/run_uvns.sh   # 700 K, không rung
+A0=<a0_equilibrium> NP=14 VDIR=3 TAG=peening scripts/run_uvns.sh    # rung Z
 ```
 
 ---

@@ -1,0 +1,104 @@
+# =============================================================================
+# Nang luong hinh thanh khuyet tat (vacancy) don cho khoi BCC
+# Al_x-Hf-Nb-Ta-Ti-Zr 2NN-MEAM (ke hoach UVNS muc 3.1, item 7 -- lua chon
+# don gian hon GSFE, ke hoach cho phep dung mot trong hai).
+#
+#   E_vac = E_(N-1, da relax) - (N-1)/N * E_(N, hoan hao)
+#
+# Cach dung: scripts/run_validation_suite.sh (them miniter/maxeval BAT BUOC).
+#   mpirun -np <N> lmp -in vacancy_energy.in -var x_al 1.0 -var a0 3.32 -var n 8
+# =============================================================================
+
+units           metal
+atom_style      atomic
+dimension       3
+boundary        p p p
+
+# x_al/a0/n BAT BUOC qua -var (khong dat gia tri mac dinh trung ten -- xem
+# docs/REVIEW_va_DE_XUAT_SUA_2026-08-05.md muc 8.9). n^3 nen du lon de anh
+# khuyet tat tuan hoan khong tu tuong tac (vd n=8).
+variable        seed  equal 918273     # KHONG truyen qua -var, giu mac dinh duoc
+
+lattice         bcc ${a0}
+region          box block 0 ${n} 0 ${n} 0 ${n} units lattice
+create_box      6 box
+create_atoms    1 box basis 1 1 basis 2 1
+
+variable        f_al equal v_x_al/(v_x_al+5.0)
+variable        f_ea equal (1.0-v_f_al)/5.0
+variable        f2 equal v_f_ea
+variable        f3 equal v_f_ea/(1.0-v_f_ea)
+variable        f4 equal v_f_ea/(1.0-2.0*v_f_ea)
+variable        f5 equal v_f_ea/(1.0-3.0*v_f_ea)
+variable        f6 equal v_f_ea/(1.0-4.0*v_f_ea)
+group           remaining type 1
+set             group remaining type/ratio 2 ${f2} ${seed}
+group           remaining clear
+group           remaining type 1
+set             group remaining type/ratio 3 ${f3} $(v_seed+1)
+group           remaining clear
+group           remaining type 1
+set             group remaining type/ratio 4 ${f4} $(v_seed+2)
+group           remaining clear
+group           remaining type 1
+set             group remaining type/ratio 5 ${f5} $(v_seed+3)
+group           remaining clear
+group           remaining type 1
+set             group remaining type/ratio 6 ${f6} $(v_seed+4)
+
+mass            1 26.9815
+mass            2 178.4900
+mass            3 92.9060
+mass            4 180.9500
+mass            5 47.8800
+mass            6 91.2200
+
+pair_style      meam
+pair_coeff      * * library.meam Al Hf Nb Ta Ti Zr AlHfNbTaTiZr.meam Al Hf Nb Ta Ti Zr
+
+neighbor        2.0 bin
+neigh_modify    every 1 delay 0 check yes
+thermo          50
+thermo_style    custom step pe press
+thermo_modify   lost error
+
+# =============================================================================
+# BUOC 1 -- khoi hoan hao
+# =============================================================================
+min_style       cg
+minimize        1.0e-12 1.0e-10 ${miniter} ${maxeval}
+
+# [CHI MANG, tim thay bang chay that -- xem REVIEW muc 8.9] `variable X
+# equal atoms` (hoac `equal pe`) la CONG THUC SONG, khong phai anh chup --
+# se doc lai gia tri HIEN TAI moi lan duoc tham chieu, ke ca SAU KHI xoa
+# nguyen tu! Dung $(...) (danh gia tuc thi) de dong bang gia tri NGAY BAY
+# GIO thanh hang so -- da xac nhan bang chay that: neu dung "equal atoms"
+# thuong, E_formation in ra CHINH XAC 0 (vi N_perfect/E_perfect tu doc lai
+# thanh N_vac/E_vac sau khi xoa nguyen tu).
+variable        N_perfect equal $(atoms)
+variable        E_perfect equal $(pe)
+print           "PERFECT: N=${N_perfect}  E=${E_perfect} eV"
+
+write_restart   restart_vacancy_perfect_x${x_al}
+
+# =============================================================================
+# BUOC 2 -- xoa DUNG 1 nguyen tu o mot nut mang noi bo (giua khoi, tranh
+# bien tuan hoan), roi relax lai
+# =============================================================================
+region          vac_site sphere $(v_n/2*v_a0) $(v_n/2*v_a0) $(v_n/2*v_a0) 1.0 units box
+group           vac_candidate region vac_site
+variable        n_removed equal count(vac_candidate)
+if "${n_removed} != 1" then &
+  "print 'VALIDATION_ERROR: vac_site must contain exactly one atom; found ${n_removed}'"
+
+delete_atoms    group vac_candidate
+
+minimize        1.0e-12 1.0e-10 ${miniter} ${maxeval}
+
+variable        N_vac equal atoms
+variable        E_vac equal pe
+variable        E_form equal v_E_vac-(v_N_vac/v_N_perfect)*v_E_perfect
+
+print           "VACANCY (x_al=${x_al}, a0=${a0}): N=${N_vac}  E=${E_vac} eV  E_formation=${E_form} eV"
+
+write_restart   restart_vacancy_relaxed_x${x_al}

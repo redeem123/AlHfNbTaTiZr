@@ -1,0 +1,119 @@
+# =============================================================================
+# Hang so dan hoi C11/C12/C44 (Born, T=0) cho khoi BCC Al_x-Hf-Nb-Ta-Ti-Zr
+# 2NN-MEAM -- hoan thien "Buoc 2" con do trong NPT_bulk_validation.in.
+#
+# Boi canh: ke hoach UVNS muc 3.1 (item 3) yeu cau kiem C11/C12/C44 truoc
+# scratching; muc 3.2 quy dinh DUNG scratching neu "hang so dan hoi vi
+# pham dieu kien on dinh co hoc". Tieu chuan Born cho tinh the lap phuong:
+#   C11 > |C12|,   C11 + 2*C12 > 0,   C44 > 0.
+#
+# Dung `compute born/matrix ... numdiff` (sai phan huu han so, KHONG dung
+# dao ham giai tich) vi MEAM la the nhieu-vat (many-body) -- dao ham Born
+# giai tich trong LAMMPS chi ho tro mot so pair style don gian. Day la
+# THANH PHAN BORN TINH (T=0K, tren cau truc da minimize), KHONG bao gom
+# so hang dao dong (fluctuation/kinetic) can cho hang so dan hoi huu han-
+# nhiet-do day du -- phu hop cho kiem tra on dinh co hoc (tieu chi muc
+# 3.2), chua phai gia tri C_ij(T) day du de so sanh dinh luong voi DFT/
+# thuc nghiem (can them so hang dao dong tu thong ke ap suat neu can).
+# Output cua compute born/matrix dung don vi ap suat LAMMPS: `bar` trong
+# units metal; analysis/validate_potential.py doi bar -> GPa.
+#
+# Cach dung: scripts/run_validation_suite.sh (x_al/a0/n/miniter/maxeval BAT BUOC).
+#   mpirun -np <N> lmp -in elastic_constants.in \
+#       -var x_al 1.0 -var a0 <gia tri tu NPT_bulk_validation.in> -var n 8
+#
+# Bien dong lenh:
+#   -var x_al  he so hop thuc Al (0 / 0.5 / 1.0)          BAT BUOC
+#   -var a0    hang so mang BCC, A (LAY TU Buoc 1 NPT)    BAT BUOC
+#   -var n     so o don vi moi canh (khoi n^3)             BAT BUOC
+#   -var seed  seed gan ngau nhien nguyen to                mac dinh 918273 (tuy chon)
+# =============================================================================
+
+units           metal
+atom_style      atomic
+dimension       3
+boundary        p p p
+
+# x_al/a0/n BAT BUOC qua -var (khong dat gia tri mac dinh trung ten o day --
+# LAMMPS bao loi "Cannot redefine variable as a different style" neu -var
+# da dinh nghia bien do, da xac nhan bang chay that; xem
+# docs/REVIEW_va_DE_XUAT_SUA_2026-08-05.md muc 8.9).
+variable        seed  equal 918273     # KHONG truyen qua -var, giu mac dinh duoc
+
+lattice         bcc ${a0}
+region          box block 0 ${n} 0 ${n} 0 ${n} units lattice
+create_box      6 box
+create_atoms    1 box basis 1 1 basis 2 1
+
+# --- Gan ngau nhien 6 nguyen to theo dung ty le Al_x:Hf:Nb:Ta:Ti:Zr = x:1:1:1:1:1
+# (giong het NPT_bulk_validation.in de dam bao 2 phep kiem dung CUNG mot
+#  quy trinh xay cau truc).
+variable        f_al equal v_x_al/(v_x_al+5.0)
+variable        f_ea equal (1.0-v_f_al)/5.0
+variable        f2 equal v_f_ea
+variable        f3 equal v_f_ea/(1.0-v_f_ea)
+variable        f4 equal v_f_ea/(1.0-2.0*v_f_ea)
+variable        f5 equal v_f_ea/(1.0-3.0*v_f_ea)
+variable        f6 equal v_f_ea/(1.0-4.0*v_f_ea)
+group           remaining type 1
+set             group remaining type/ratio 2 ${f2} ${seed}
+group           remaining clear
+group           remaining type 1
+set             group remaining type/ratio 3 ${f3} $(v_seed+1)
+group           remaining clear
+group           remaining type 1
+set             group remaining type/ratio 4 ${f4} $(v_seed+2)
+group           remaining clear
+group           remaining type 1
+set             group remaining type/ratio 5 ${f5} $(v_seed+3)
+group           remaining clear
+group           remaining type 1
+set             group remaining type/ratio 6 ${f6} $(v_seed+4)
+
+mass            1 26.9815
+mass            2 178.4900
+mass            3 92.9060
+mass            4 180.9500
+mass            5 47.8800
+mass            6 91.2200
+
+pair_style      meam
+pair_coeff      * * library.meam Al Hf Nb Ta Ti Zr AlHfNbTaTiZr.meam Al Hf Nb Ta Ti Zr
+
+neighbor        2.0 bin
+neigh_modify    every 1 delay 0 check yes
+
+# --- Minimize (T=0K) truoc khi do Born matrix ------------------------------
+thermo          50
+thermo_style    custom step pe press
+thermo_modify   lost error
+min_style       cg
+minimize        1.0e-12 1.0e-10 ${miniter} ${maxeval}
+
+# --- Born matrix (sai phan huu han, tuong thich MEAM) ----------------------
+compute         press_virial all pressure NULL virial
+compute         born_mat all born/matrix numdiff 1.0e-6 press_virial
+
+# compute born/matrix tra vector theo thu tu Voigt doi xung: 11,22,33,
+# 44,55,66,12,13,23,... Mot realization hop kim ngau nhien khong doi xung
+# lap phuong tuyet doi, nen chieu ve bo cubic bang trung binh ba huong tuong
+# duong thay vi chon tuy y mot thanh phan.
+variable        C11 equal (c_born_mat[1]+c_born_mat[2]+c_born_mat[3])/3.0
+variable        C12 equal (c_born_mat[7]+c_born_mat[8]+c_born_mat[9])/3.0
+variable        C44 equal (c_born_mat[4]+c_born_mat[5]+c_born_mat[6])/3.0
+
+run             0    # bat buoc de LAMMPS tinh compute truoc khi doc bien
+
+print           "ELASTIC (Born, T=0K, x_al=${x_al}, a0=${a0}): C11=${C11} C12=${C12} C44=${C44} bar"
+
+# --- Tieu chi on dinh Born cho tinh the lap phuong (ke hoach UVNS muc 3.2) --
+variable        stab1 equal (v_C11-abs(v_C12))
+variable        stab2 equal (v_C11+2.0*v_C12)
+variable        stab3 equal v_C44
+
+if "${stab1} > 0 && ${stab2} > 0 && ${stab3} > 0" then &
+  "print 'ELASTIC_STABILITY: PASS (C11>|C12|, C11+2C12>0, C44>0)'" &
+else &
+  "print 'ELASTIC_STABILITY: FAIL -- xem ke hoach UVNS muc 3.2, DUNG truoc khi scratching'"
+
+write_restart   restart_elastic_x${x_al}

@@ -1,0 +1,126 @@
+# =============================================================================
+# Surface energy gamma cho mat (001) cua khoi BCC Al_x-Hf-Nb-Ta-Ti-Zr
+# 2NN-MEAM (ke hoach UVNS muc 3.1, item 6).
+#
+# Mat (001): khoi BCC duoc xay truc tiep theo truc Cartesian chuan (x=[100]
+# y=[010] z=[001], giong het build_structure.py va Scratch.UVNS.v2.in) nen
+# cat theo z chinh la mat (001) -- KHONG can xoay tinh the.
+#
+# Phuong phap: E_bulk (khoi tuan hoan ca 3 chieu) so voi E_slab (them chan
+# khong theo z, bien z thanh tu do -> lo ra 2 mat tu do tren/duoi). Khoi
+# luong nguyen tu KHONG doi giua 2 phep tinh (chi doi bien z).
+#   gamma = (E_slab - E_bulk) / (2 * Lx * Ly)      [2 vi co 2 mat tu do]
+#
+# Cach dung: scripts/run_validation_suite.sh (them miniter/maxeval BAT BUOC).
+#   mpirun -np <N> lmp -in surface_energy.in -var x_al 1.0 -var a0 3.32 \
+#       -var nx 10 -var ny 10 -var nz 20
+# =============================================================================
+
+units           metal
+atom_style      atomic
+dimension       3
+boundary        p p p
+
+# x_al/a0/nx/ny/nz BAT BUOC qua -var (khong dat gia tri mac dinh trung ten
+# -- xem docs/REVIEW_va_DE_XUAT_SUA_2026-08-05.md muc 8.9).
+variable        seed  equal 918273     # KHONG truyen qua -var, giu mac dinh duoc
+
+lattice         bcc ${a0}
+region          box block 0 ${nx} 0 ${ny} 0 ${nz} units lattice
+create_box      6 box
+create_atoms    1 box basis 1 1 basis 2 1
+
+variable        f_al equal v_x_al/(v_x_al+5.0)
+variable        f_ea equal (1.0-v_f_al)/5.0
+variable        f2 equal v_f_ea
+variable        f3 equal v_f_ea/(1.0-v_f_ea)
+variable        f4 equal v_f_ea/(1.0-2.0*v_f_ea)
+variable        f5 equal v_f_ea/(1.0-3.0*v_f_ea)
+variable        f6 equal v_f_ea/(1.0-4.0*v_f_ea)
+group           remaining type 1
+set             group remaining type/ratio 2 ${f2} ${seed}
+group           remaining clear
+group           remaining type 1
+set             group remaining type/ratio 3 ${f3} $(v_seed+1)
+group           remaining clear
+group           remaining type 1
+set             group remaining type/ratio 4 ${f4} $(v_seed+2)
+group           remaining clear
+group           remaining type 1
+set             group remaining type/ratio 5 ${f5} $(v_seed+3)
+group           remaining clear
+group           remaining type 1
+set             group remaining type/ratio 6 ${f6} $(v_seed+4)
+
+mass            1 26.9815
+mass            2 178.4900
+mass            3 92.9060
+mass            4 180.9500
+mass            5 47.8800
+mass            6 91.2200
+
+pair_style      meam
+pair_coeff      * * library.meam Al Hf Nb Ta Ti Zr AlHfNbTaTiZr.meam Al Hf Nb Ta Ti Zr
+
+neighbor        2.0 bin
+neigh_modify    every 1 delay 0 check yes
+thermo          50
+thermo_style    custom step pe press
+# Default `thermo_modify lost ignore` let 2 atoms vanish during the slab
+# relax below without any warning -- confirmed by a real smoke run, where
+# it only surfaced later as a write_restart atom-count mismatch crash.
+thermo_modify   lost error
+
+# =============================================================================
+# BUOC 1 -- E_bulk (tuan hoan ca 3 chieu)
+# =============================================================================
+min_style       cg
+minimize        1.0e-12 1.0e-10 ${miniter} ${maxeval}
+
+# [CHI MANG, tim thay bang chay that -- xem REVIEW muc 8.9] Phai dung
+# $(...) (danh gia tuc thi) de dong bang N/E/Lx/Ly NGAY BAY GIO, chu KHONG
+# phai "equal atoms/pe/lx/ly" (cong thuc song, se doc lai gia tri SAU khi
+# them chan khong o Buoc 2 -- xac nhan bang vacancy_energy.in cho ket qua
+# sai giong het kieu nay: E_formation in ra dung 0).
+variable        n_atoms equal $(atoms)
+variable        E_bulk  equal $(pe)
+variable        Lx      equal $(lx)
+variable        Ly      equal $(ly)
+print           "BULK: N=${n_atoms}  E_bulk=${E_bulk} eV  Lx=${Lx}  Ly=${Ly}"
+
+write_restart   restart_surface_bulk_x${x_al}
+
+# =============================================================================
+# BUOC 2 -- E_slab: them chan khong theo z, bien z tu do -> lo 2 mat
+# =============================================================================
+# Lich su: smoke n=4 voi a0=3.32 chua validation tung mat atom khi relax.
+# Suite hien dung n=6 cho smoke va a0 vua do tu NPT; production van can n-size
+# convergence. Neu con lost atoms, dung va tang slab thickness/kiem tra a0.
+#
+# [CHI MANG, tim thay bang chay that -- SMOKE=1 luon bao nguyen tu bi mat
+# ngay buoc minimize dau tien tren surface_energy.in] `change_box ... z delta 0
+# ${pad_z}` chi noi rong ZHI, giu ZLO co dinh tai 0 (da xac minh: mot
+# change_box tuong tu tren hop test rieng cho zlo=0 khong doi, zhi
+# tang tu 5 len 45). Vi khoi BCC duoc xay bat dau chinh xac tai z=0, mat
+# duoi tro thanh tu do (boundary ... f) nhung KHONG co vacuum nao ben duoi
+# -- nguyen tu ngay tai z=0 khong co cho de relax ra ngoai va bi day thang
+# ra khoi hop. Sua bang cach them vacuum CA HAI dau z (dich chuyen zlo
+# xuong -pad_z/2 dong thoi keo zhi len +pad_z/2) de ca 2 mat tu do (tren VA
+# duoi) deu co cung mot luong vacuum nhu thiet ke ban dau da mo ta.
+variable        pad_z equal 40.0
+change_box      all z delta $(-v_pad_z/2.0) $(v_pad_z/2.0) boundary p p f units box
+
+# Default CG backtracking line search can overshoot on the newly exposed,
+# unrelaxed surface -- Scratch.UVNS.v2.in already uses quadratic line search
+# for the same reason; apply it here too as a defensive measure.
+min_modify      line quadratic
+minimize        1.0e-12 1.0e-10 ${miniter} ${maxeval}
+
+variable        E_slab equal pe
+variable        gamma_eVA2 equal (v_E_slab-v_E_bulk)/(2.0*v_Lx*v_Ly)
+# 1 eV/A^2 = 16.0218 J/m^2
+variable        gamma_Jm2 equal v_gamma_eVA2*16.0218
+
+print           "SURFACE (001, x_al=${x_al}, a0=${a0}): E_slab=${E_slab} eV  gamma=${gamma_eVA2} eV/A^2 = ${gamma_Jm2} J/m^2"
+
+write_restart   restart_surface_slab_x${x_al}

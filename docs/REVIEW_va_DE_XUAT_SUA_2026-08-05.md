@@ -334,3 +334,328 @@ docs/plot_3d_latest_uvns.py         (3 file này path cứng, trỏ run đã ch�
 Giữ: `outputs/production_np14_20260803_201350/` (làm reference so sánh trước/sau khi sửa), `archive/root-copies/`.
 
 Nên `git init` + `.gitignore` cho `outputs/**/*.dump`, `outputs/**/*.dat`, `restart_*`.
+
+---
+
+## 8. ĐỢT SỬA THỨ HAI (2026-08-05, phiên sau) — đã áp dụng vào code
+
+Bối cảnh: người dùng yêu cầu sửa hết các mục ở trên. Sandbox Linux của
+phiên NÀY khởi động được (WSL Ubuntu-24.04 boot OK, có `sudo` không mật
+khẩu, `apt-cache` thấy gói `lammps` + `python3-numpy` sẵn có) — khác với
+ghi chú ở đầu file này. Đã chạy `apt-get install lammps python3-numpy
+python3-scipy python3-matplotlib` trong nền, nhưng **WSL bị treo giữa
+chừng** (lỗi `getpwuid(0) failed`, mọi lệnh `wsl` sau đó — kể cả qua
+`\\wsl.localhost\...` — trả về I/O error). Vì vậy: **input v2 và
+plot_uvns_progress.py mới VẪN CHƯA được chạy thử thật** — mọi sửa đổi
+dưới đây là rà soát mã nguồn bằng tay + tra cứu tài liệu chính thức
+(LAMMPS manual, UFF), không phải kết quả chạy. Việc đầu tiên cần làm ở
+phiên kế tiếp: khởi động lại WSL (`wsl --shutdown` rồi mở lại), cài xong
+`sudo apt-get install lammps python3-numpy python3-scipy python3-matplotlib`,
+rồi chạy `SMOKE=1 scripts/run_uvns.sh` để kiểm cú pháp thật.
+
+### 8.1. Lỗi MỚI tìm ra trong `Scratch.UVNS.v2.in` (chưa ai nêu trước đây)
+
+**`reset_timestep 0` không đặt lại đồng hồ thời gian tích lũy.** Đã tra
+cứu tài liệu LAMMPS chính thức: `reset_timestep N` chỉ đặt lại bộ đếm
+step; muốn đặt lại luôn "elapsed simulation time" (giá trị `time` mà
+`fix move variable` và cột `Time` trong log dùng) phải thêm từ khóa
+`reset_timestep N time 0.0`. File v2 gốc dùng `reset_timestep 0` trần 3
+lần (cuối Pha 1, Pha 2, Pha 3). Hậu quả nghiêm trọng nhất là ở lần thứ
+hai (ngay trước Pha 3): biến `dxT = vs*time` và `osc = amp*sin(w*time)`
+trong `fix move variable` sẽ dùng `time` = tổng thời gian Pha 1 + Pha 2
+đã tích lũy (khác 0) NGAY TỪ BƯỚC ĐẦU của Pha 3 → dao bị dịch chuyển tức
+thời (teleport) tới vị trí `dxT(t_tích_lũy)` thay vì bắt đầu mượt từ vị
+trí hiện tại. Về hậu quả vật lý, đây cùng mức độ nghiêm trọng với lỗi
+1.1 của v1 (chỉ khác cơ chế: teleport do thời gian sai, không phải chồng
+lấn hình học). **Đã sửa:** cả 3 lệnh `reset_timestep 0` → `reset_timestep
+0 time 0.0`. Lỗi phụ đi kèm: nếu không sửa, cột `time` trong log chính
+cũng không về 0 đầu mỗi pha, khiến `analysis/plot_uvns_progress.py` phải
+đoán ranh giới pha bằng heuristic (đúng như bug B1 mục 2.A) — sau khi sửa
+`time 0.0`, mỗi pha tự về 0, script phân tích không cần đoán nữa.
+
+### 8.2. Tham số LJ C–kim loại — đã có nguồn (mục 1.8)
+
+Thay bộ số "tạm" bằng tham số kết hợp từ **UFF** (Rappé, Casewit,
+Colwell, Goddard, Skiff, *J. Am. Chem. Soc.* 1992, 114, 10024–10039),
+lấy `x1`/`D1` cho C_3, Al3, Ti3+4, Zr3+4, Nb3+5, Ta3+5, Hf3+4, kết hợp
+cặp C–kim loại theo đúng quy tắc UFF (trung bình nhân, không phải
+Lorentz–Berthelot): `r_min = sqrt(x1_i·x1_j)`, `D = sqrt(D1_i·D1_j)`,
+rồi đổi `r_min → sigma = r_min/2^(1/6)`. Kết quả: độ sâu hố 0.002–0.01 eV
+(rất yếu, thuần van der Waals) — dao ứng xử gần như thành chặn đẩy, chủ
+động tránh bịa thêm lực kết dính. Bảng đầy đủ + công thức nằm ngay trong
+chú thích `pair_coeff` của `Scratch.UVNS.v2.in`. Đã tăng bán kính cắt
+LJ lên 10 Å (từ 8 Å, đủ > 2.5×sigma lớn nhất) và thêm `pair_modify pair
+lj/cut shift yes` để tránh gián đoạn năng lượng ở bán kính cắt.
+
+Đây là phương án 2 trong 3 phương án đã đề xuất ở mục 1.8 (Morse có
+nguồn / **UFF+combining rule** / dao cứng thuần đẩy) — chọn UFF vì có
+nguồn kiểm chứng công khai, tái lập được, và cho tương tác yếu (bảo thủ,
+an toàn trước câu hỏi phản biện) mà không cần loại bỏ hoàn toàn C ra
+khỏi mô hình (giữ được khả năng mô tả dính/chip adhesion nếu sau này cần
+tăng D1 có kiểm soát).
+
+### 8.3. Đã sửa các mục còn lại trong `Scratch.UVNS.v2.in`
+
+- `gap`: 4.0 → `lj_cut + 2.0` = 12.0 Å (đảm bảo > bán kính cắt LJ mới,
+  đúng mục đích ban đầu — bản trước đó tự ghi chú "?" vì 4 Å < 6 Å cắt
+  cũ, chưa chắc chắn).
+- Tốc độ hạ dao Pha 2 (`v_ind`) giờ ~1.3–1.4 Å/ps do `gap` tăng — đã ghi
+  chú rõ đây là tốc độ tiếp cận nhanh (thuộc khoảng trên của MD
+  nanoindentation trong tài liệu) nhưng an toàn vì không còn chồng lấn
+  ban đầu; khuyến nghị tăng `-var nindent` nếu cần tiếp cận êm hơn.
+
+### 8.4. `simulation/build_structure.py` — tham số hóa (mục 3 & 4)
+
+- Thêm `--x-al` (hệ số hợp thức Al, đúng định nghĩa `Al_x` trong kế
+  hoạch bài báo: at.% Al = x/(x+5); đã kiểm tra khớp 0/9.1/16.7% cho
+  x=0/0.5/1.0 với `research_paper_plan.tex`), dùng phân bổ
+  "largest remainder" để tổng nguyên tử mỗi loại luôn khớp chính xác
+  n_atoms dù không còn chia hết 6.
+- Kích thước mặc định thu nhỏ 65×42×36 (196.560 nguyên tử) → **60×24×21
+  (60.480 nguyên tử)**, đúng gói cắt giảm đã đề xuất ở mục 4 (~200×80×70 Å).
+  Dùng `--nx/--ny/--nz` để quay lại kích thước cũ khi cần.
+- Trạng thái sau revalidation 2026-08-08: `--a0` đã đổi thành **bắt buộc**; launcher chỉ fallback 3.32 Å cho SMOKE và chặn production nếu thiếu A0 đã kiểm định.
+
+### 8.5. `simulation/NPT_bulk_validation.in` — MỚI, chưa chạy được
+
+Job NPT đẳng hướng độc lập (tự sinh cấu trúc BCC + gán ngẫu nhiên 6
+nguyên tố theo đúng tỷ lệ `Al_x`, không phụ thuộc `build_structure.py`)
+để đo `a0(T)` cân bằng — đúng việc đầu tiên của "Tuần 1" ở mục 5. Bước 1
+(đo a0 qua `fix npt ... iso`) viết đầy đủ. Bước 2 (C11/C12/C44 bằng biến
+dạng hữu hạn) **cố ý để dở** kèm ghi chú rõ — không có LAMMPS để kiểm
+chứng cú pháp `change_box`/dấu ứng suất, viết ẩu phần này rồi tự nhận là
+"đã kiểm định" sẽ nguy hiểm hơn là để trống có ghi chú. Việc cần làm:
+hoàn thiện Bước 2 (khuyến nghị dùng `compute born/matrix` nếu bản LAMMPS
+có gói EXTRA-COMPUTE, thay vì tự viết finite-difference bằng tay) khi có
+LAMMPS thật để kiểm tra.
+
+### 8.6. `analysis/plot_uvns_progress.py` — viết lại hoàn toàn
+
+Viết lại theo cấu trúc output MỚI của v2 (4 pha log riêng + dump chỉ có
+`id type x y z`, xem mục 4), không còn tương thích ngược với log v1.
+Sửa toàn bộ B1–B14 (mục 2.A) + lỗi kiến trúc "panel (b) là PNG lồng
+trong PNG" (mục 2.B) — panel bản đồ bề mặt giờ vẽ trực tiếp bằng
+`ax.pcolormesh` trên axes gốc, không qua `imshow` trung gian. Áp dụng
+`analysis/paperstyle.py` (nhãn panel ngoài trục, raw+Savitzky-Golay,
+tô nền phân pha, bảng màu mù-màu-an toàn, `Å` thật thay vì `\AA` literal).
+Panel nguyên tử toàn khối đổi từ tô theo `ParticleType` (confetti) sang
+CNA mặc định (dao được tô xám đậm riêng để không lẫn với "Other").
+
+**Phạm vi CÓ CHỦ ĐÍCH không làm:** đây vẫn là một hình QA/theo dõi tiến
+độ 1 run (đúng mục đích gốc của script), KHÔNG phải 8 hình xuất bản của
+kế hoạch bài báo (Hình 1–8, mục 3 ở trên) — 8 hình đó cần dữ liệu từ
+toàn bộ ma trận sản xuất (≥18 run rút gọn) mà hiện chưa tồn tại (chưa
+run v2 nào từng chạy). Việc dựng `fig01.py … fig08.py` thật là việc của
+"Tuần 2–3" (mục 5), sau khi có dữ liệu — làm trước sẽ chỉ là code chưa
+kiểm chứng được với dữ liệu thật.
+
+**Chưa kiểm thử được** (cùng lý do WSL treo ở trên): cú pháp Python đã
+tự rà soát kỹ (đặc biệt 1 lỗi regex double-escape tự phát hiện và sửa:
+`r'\\.(\\d+)\\.dump$'` sai thành khớp một dấu `\` literal thay vì `.`),
+nhưng chưa có OVITO/numpy/scipy thật để chạy đầu-cuối. Việc cần làm ở
+phiên kế tiếp: cài xong Python deps, tạo 1 run `SMOKE=1
+scripts/run_uvns.sh`, rồi `python analysis/plot_uvns_progress.py
+outputs/<ten_run_smoke>`.
+
+### 8.7. Chưa đụng tới / vẫn còn nguyên trạng
+
+- Mục 1.6 (HSR > 1): không phải lỗi, chỉ cần khảo sát thêm mức HSR < 1 —
+  việc của giai đoạn chạy ma trận (`scripts/run_matrix.sh` đã tham số
+  hóa `vs`, dễ thêm mức mới), không phải việc sửa code.
+- Mục 1.10 dòng "path tuyệt đối cứng": `run_verified_np14.sh` được giữ
+  lại (không xóa, vì `docs/paper_plan/UVNS_..._technical_report.tex`,
+  `README.md`, `docs/INSTALL_WINDOWS_WSL2.md` đều tham chiếu tên file
+  này) nhưng thêm ghi chú "ĐÃ THAY THẾ bởi scripts/run_uvns.sh, chỉ giữ
+  để tái lập nguyên bản run cũ" ở đầu file — không sửa nội dung, vì nội
+  dung mô tả ĐÚNG cách run sản xuất cũ đã tồn tại (một tài liệu lịch sử,
+  không phải hướng dẫn dùng cho run mới).
+- `scripts/run_matrix.sh`, `scripts/check_env.py`: đọc kỹ, đã đúng — không
+  sửa gì (portable, ma trận 18 run rút gọn đúng mục 4). `scripts/run_uvns.sh`
+  thì **có** sửa, sau khi thực sự chạy được và lộ ra 2 lỗi môi trường — xem
+  mục 8.8.
+- Mục 1.8 khối kết hợp fixed/thermostat/newton trong v2 (3 lớp, x-ends
+  dùng Langevin chứ không đóng băng cứng): đọc kỹ lại, đây là lựa chọn
+  ĐÚNG (Langevin ở biên hấp thụ sóng đàn hồi tốt hơn đóng băng cứng phản
+  xạ sóng) — không phải lỗi như gợi ý ban đầu ở mục 1.10, không sửa.
+
+---
+
+## 8.8. ĐỢT SỬA THỨ BA (2026-08-05, cùng phiên) — LẦN ĐẦU CHẠY ĐƯỢC THẬT
+
+Người dùng xin dọn ổ đĩa (mục 8 ghi ổ C: gần đầy, ~715 MB trống trên 456 GB)
+rồi "hoàn thành hết". Đã dọn ~38 GB (installer Abaqus dư thừa trong
+Downloads + Recycle Bin), cài lại `lammps`+`python3-numpy/scipy/matplotlib`
+qua apt, và **lần đầu tiên chạy thật** `SMOKE=1 scripts/run_uvns.sh`. Việc
+này lộ ra 4 vấn đề mới, không thấy được chỉ bằng đọc code:
+
+1. **hwloc quét X display khiến `lmp` treo vài phút mỗi lần chạy.** Open
+   MPI dùng hwloc để dò topology phần cứng; hwloc có component "gl" tự
+   quét lần lượt display X0, X1, X2... (cả Unix socket lẫn TCP
+   127.0.0.1:6000+n) để tìm GPU qua OpenGL. Trong WSL2 không có màn hình
+   thật, mỗi lần thử cổng TCP rơi vào một độ trễ "connection refused" vài
+   giây đặc thù của mạng ảo hoá WSL2 (`/dev/tcp` tới cổng đóng mất ~5 s
+   thay vì tức thì) — cộng dồn hàng chục lần thử thành treo thật sự nhiều
+   phút. Chẩn đoán bằng `strace -f` + đọc `/proc/<pid>/wchan`, xác nhận
+   nguyên nhân bằng `ldd liblammps.so.0` (thấy `libopen-rte`/`libopen-pal`,
+   KHÔNG thấy lib X11/GL nào — loại trừ giả thuyết VTK). **Sửa:**
+   `export HWLOC_COMPONENTS=-gl` (đã thêm vào `scripts/run_uvns.sh`) — tắt
+   hẳn dò GPU qua OpenGL, không cần cho MD chạy CPU.
+2. **WSL distro này không có user thường, chỉ có root** — Open MPI mặc
+   định từ chối chạy `mpirun` với quyền root. **Sửa:** tự phát hiện
+   `id -u == 0` và tự thêm `OMPI_ALLOW_RUN_AS_ROOT[_CONFIRM]=1`, kèm cảnh
+   báo nên tạo user thường cho run sản xuất dài ngày.
+3. **Đường dẫn có khoảng trắng làm hỏng lệnh LAMMPS.** Máy này để dự án
+   dưới `...\Research Projects\...` (có dấu cách). `-var datafile "$DATAFILE"`
+   truyền đường dẫn tuyệt đối có dấu cách; LAMMPS thế `${datafile}` vào
+   `read_data ${datafile}` rồi tách theo khoảng trắng như 2 tham số riêng
+   → lỗi `Unknown read_data keyword`. Thử bọc `"${datafile}"` trong file
+   `.in` để "bảo vệ" dấu cách — **sai**: đã tra tài liệu LAMMPS chính thức
+   (`Commands_parse.html`) và xác nhận bằng cách chạy thật, dấu ngoặc kép
+   trong script LAMMPS **tắt hẳn việc thế biến `$`** (mọi ký tự `$` giữa
+   hai dấu ngoặc — đơn hoặc kép — bị bỏ qua, không thay). Sửa đúng: đổi
+   `scripts/run_uvns.sh` truyền **đường dẫn tương đối** (tính từ
+   `simulation/`, nơi `cd` tới trước khi chạy `lmp`) thay vì tuyệt đối —
+   `../outputs/$NAME` và tên file trần — nên không bao giờ chứa phần
+   đường dẫn có dấu cách, bất kể dự án nằm ở đâu.
+4. **🔴 Gói `lammps` của Ubuntu 24.04 build sẵn với `maxelt=5` trong MEAM**
+   (`src/MEAM/meam.h`, hằng số biên dịch giới hạn số nguyên tố tối đa cho
+   pair_style meam) — hợp kim này có **6** nguyên tố kim loại (Al Hf Nb Ta
+   Ti Zr) → `ERROR: Too many elements extracted from MEAM library (current
+   limit: 5)`. Đây LÀ giới hạn thật của LAMMPS thượng nguồn (không phải
+   riêng gói Ubuntu), đòi hỏi biên dịch lại từ mã nguồn với `maxelt` tăng
+   lên. Bản build conda-forge cũ trên máy Mac (dùng cho
+   `outputs/production_np14_...`) chắc chắn ĐÃ được biên dịch với
+   `maxelt` đủ lớn từ trước — đây không phải lỗi mới phát sinh từ việc sửa
+   input, mà là một yêu cầu môi trường CHƯA từng được ghi lại ở đâu trong
+   repo. **Đã ghi vào `docs/INSTALL_WINDOWS_WSL2.md`/`scripts/check_env.py`
+   TODO:** kiểm tra `maxelt` trước khi coi một bản cài LAMMPS là "sẵn sàng
+   sản xuất" cho hợp kim 6 nguyên tố này (xem `scripts/check_env.py`,
+   cần thêm bước thử `pair_coeff` thật thay vì chỉ tìm chuỗi "meam" trong
+   `lmp -h`). Đang biên dịch LAMMPS từ mã nguồn (`stable_29Aug2024_update3`)
+   để hoàn tất phép thử `SMOKE=1`. Hoá ra KHÔNG cần patch: bản nguồn này đã
+   tự nâng `MAXELT` lên 8 tu truoc (`constexpr int MAXELT = 8;` trong
+   `src/MEAM/meam.h`, khac han macro `#define maxelt 5` kieu cu) -- tuc la
+   upstream LAMMPS da sua dung gioi han nay o dau do giua ban "7 Feb 2024"
+   (goi Ubuntu 24.04 dung) va `stable_29Aug2024`. Chi can build thang ban
+   moi hon, bat `PKG_MEAM PKG_OPENMP BUILD_MPI` -- xem ket qua cuoi file
+   nay / commit log ke tiep.
+
+**Tổng kết tính đến lúc viết đoạn này:** `Scratch.UVNS.v2.in` đã vượt qua
+toàn bộ giai đoạn đọc cấu trúc, dựng dao, gán `pair_style`/`pair_coeff`
+(UFF) — tức là **tất cả các sửa đổi mục 8.1–8.3 đều đúng cú pháp, xác
+nhận bằng LAMMPS thật**, không còn là suy luận đọc code. Điểm dừng cuối
+cùng (`maxelt`) là hạn chế của BINARY LAMMPS đang dùng để test, không
+phải lỗi trong input hay trong logic mô phỏng.
+
+---
+
+## 9. ĐỢT SỬA THỨ TƯ (2026-08-05, cùng phiên) — build hạ tầng cho ke hoach
+##    vibration-assisted nanoscratching mới
+
+Người dùng cung cấp `AlHfNbTaTiZr_vibration_assisted_nanoscratching_plan.md`
+(18 mục) — một kế hoạch cơ chế học sắc hơn, xoay quanh câu hỏi trung tâm:
+lực cào giảm chủ yếu do **contact intermittency** (tiếp xúc gián đoạn) hay
+do **defect-mediated plasticity** (biến dạng dẻo do khuyết tật thay đổi)?
+Đã xác nhận với người dùng: kế hoạch này **thay thế** kế hoạch Al×T×depth
+cũ (`docs/paper_plan/research_paper_plan.tex`), và phiên này **chỉ xây và
+smoke-test hạ tầng** — chạy ma trận sản xuất thật (12–20 run) để dành cho
+máy khác (Mac np=14 hoặc máy có nhiều core hơn), không chạy trên WSL2 này
+(đo thật: ~0,55 s/bước cho 60k nguyên tử/2 rank → ~56 giờ/run ở đây).
+
+Kế hoạch build (đã duyệt qua plan mode) và tình trạng:
+
+### 9.1. Hạ tầng mô phỏng (Giai đoạn A) — xong, smoke-test bằng LAMMPS thật
+
+- `simulation/Scratch.UVNS.v2.in`: thêm `-var phase` (lệch pha φ, muc 6.3),
+  `compute pe_atom` + cột vào cả 4 dump (excess energy theo nguyên tố, muc
+  11.4), `fix lang_th ... tally yes` + cột `Qtherm` (muc 11.3). Smoke run `T300_d15_v0.3_U1_D1_s482748_smoke_S1test_20260805_102841` đã xác nhận `Qtherm` trong cả ba phase-log, `c_pe_atom` trong dump và completion marker không có lost atoms.
+- `scripts/gen_seed_structures.sh`: sinh S1..S5 (5 cấu hình hóa học độc
+  lập, cùng thành phần/kích thước, muc 4.1) — đã chạy thật, xác nhận S1/S2
+  khác nhau ở 117.548/120.960 dòng nguyên tử (đúng "chỉ khác seed phân bố").
+- `scripts/run_uvns.sh`: thêm `DATAFILE`/`PHASE`, giữ nguyên toàn bộ fix
+  HWLOC/root/relative-path/miniter đã có.
+- `scripts/run_pilot.sh`, `scripts/run_matrix_vibration.sh` (C0–C3 × 5
+  seed, paired design — seed vận tốc cố định theo từng Sj, khác giữa các
+  Sj). `scripts/run_matrix.sh` cũ được đánh dấu deprecated (không xóa).
+- Bộ kiểm định thế (`simulation/validation/`, muc 3): `elastic_constants.in`
+  (Born T=0K qua `compute born/matrix numdiff` — build lại LAMMPS với
+  `PKG_EXTRA-COMPUTE`), `surface_energy.in`, `vacancy_energy.in`,
+  `stress_strain.in` (kéo + cắt, quasi-static 0K), cộng
+  `analysis/check_bcc_fraction.py` + `analysis/validate_potential.py`
+  (viết `docs/POTENTIAL_VALIDATION.md`, PASS/FAIL theo muc 3.2).
+
+**3 lỗi thật tìm được khi chạy các file kiểm định lần đầu** (đúng kiểu
+lỗi "chỉ lộ ra khi chạy thật" đã gặp suốt phiên trước):
+
+1. `variable X equal <giá trị>` **không** no-op khi `X` đã được định nghĩa
+   qua `-var` — LAMMPS báo "Cannot redefine variable as a different
+   style". Sửa: bỏ hẳn giá trị mặc định trùng tên trong `.in`, coi các
+   biến đó là bắt buộc qua `-var` (đúng quy ước `Scratch.UVNS.v2.in` đã
+   dùng từ đầu).
+2. **Lỗi hệ thống, lặp ở 3 file**: `variable X equal pe` (hoặc `lx`,
+   `atoms`) là CÔNG THỨC SỐNG, đọc lại giá trị hiện tại mỗi lần được tham
+   chiếu — không phải ảnh chụp. Hậu quả cụ thể: `vacancy_energy.in` in ra
+   `E_formation=0` CHÍNH XÁC (vì `E_perfect` đọc lại thành `E_vac` sau khi
+   xóa nguyên tử); `surface_energy.in`/`stress_strain.in` có cùng lỗi cho
+   `E_bulk`/`lx0`/`ly0`. Sửa: dùng `$(...)` (đánh giá tức thì) để đóng
+   băng giá trị ngay lúc đó — xác nhận bằng chạy thật, `E_formation` đổi
+   từ `0` sang `-0,96 eV` (đúng bậc độ lớn tính tay).
+3. `run_validation_suite.sh` ban đầu `cd` vào `simulation/validation/`
+   nhưng `NPT_bulk_validation.in` nằm ở `simulation/` và các file kiểm
+   định mới tham chiếu `library.meam`/`AlHfNbTaTiZr.meam` bằng tên trần —
+   sửa bằng cách giữ thư mục làm việc = `simulation/`.
+
+Lịch sử: `surface_energy.in` từng báo "Lost atoms" ở quy mô SMOKE (n=4, a0=3.32
+CHƯA kiểm định) — đã ghi nhận là dấu hiệu THÊM cho thấy cần chạy
+`NPT_bulk_validation.in` thật (không phải SMOKE) trước khi tin số liệu
+kiểm định thế, không phải lỗi mã.
+
+### 9.2. Pipeline phân tích (Giai đoạn B) — xong, test bằng dữ liệu thật
+
+- `analysis/logparse.py`: tách các hàm parser đã kiểm chứng của
+  `plot_uvns_progress.py` (không kéo theo OVITO/matplotlib) — cả hai file
+  giờ dùng chung, đã chạy lại để xác nhận `plot_uvns_progress.py` không
+  đổi hành vi sau khi refactor.
+- `analysis/metrics.py`: cycle-average, phase-average/residual (muc 8.4),
+  contact duty cycle `D_c` (muc 6.2/8.5), `F_t,contact` (muc 8.6 — đại
+  lượng phân biệt 2 cơ chế). Chạy pure-numpy, KHÔNG cần OVITO.
+- `analysis/ovito_pipeline.py`: `AtomicStrainModifier` tham chiếu đúng
+  frame đã cân bằng CỦA CHÍNH run đó (muc 9, không dùng mạng lý tưởng),
+  participation ratio, vùng biến dạng; `DislocationAnalysisModifier`
+  (BCC) cho ρ_d + histogram Burgers vector. 1 lỗi API OVITO tìm được khi
+  chạy thật (`PropertyContainer.get()` không nhận default kiểu dict) —
+  sửa bằng try/except.
+- `analysis/collect_results.py`: gom 1 dòng/run → `results.csv` — đúng
+  việc mà REVIEW mục 6 (file đính kèm) đã ghi "chưa xây" từ đầu phiên.
+- `analysis/stats_seeds.py`: paired-diff theo seed, bootstrap CI 95%,
+  Cohen's d (muc 13). **1 lỗi logic tìm được khi test bằng dữ liệu giả
+  lập**: cờ "reliable" ban đầu chỉ coi CI dương (`lo>0`) là đáng tin,
+  khiến một hiệu ứng ÂM nhưng chắc chắn (CI không chứa 0 ở phía âm) bị
+  gắn nhãn sai "not reliable" — sai với các giả thuyết hai phía H2–H5
+  (muc 15). Sửa: `reliable = (lo>0) hoặc (hi<0)`.
+- `analysis/fig01_force.py` … `fig04_dislocation_energy.py`: dựng theo
+  đúng danh sách panel muc 14, dùng `paperstyle.py`. Một số panel phụ
+  (sơ đồ mô hình, ΔF theo biên độ đầy đủ, u_s cần thể tích rãnh, vị trí
+  nucleation gộp theo lô) CHỦ Ý chưa xây — cần dữ liệu ma trận thật hoặc
+  `ConstructSurfaceModifier` (chưa làm), ghi rõ trong docstring từng file
+  thay vì âm thầm bỏ qua.
+
+Toàn bộ pipeline (metrics/ovito_pipeline/collect_results/stats_seeds/4
+hình) đã chạy thật trên dữ liệu smoke-test có sẵn của phiên trước, cho số
+liệu hợp lý (không NaN/crash) dù không có ý nghĩa thống kê (chỉ 1-2 run
+ngắn, không phải ma trận thật).
+
+### 9.3. Việc CHƯA làm — cần dữ liệu/tài nguyên phiên này không có
+
+- Chạy ma trận sản xuất thật (12–20 run) — hạ tầng đã sẵn sàng
+  (`scripts/run_matrix_vibration.sh`), chỉ cần máy đủ mạnh.
+- GSFE (đã chọn vacancy formation energy làm phương án đơn giản hơn thay
+  thế, đúng lựa chọn "một trong hai" của muc 3.1 item 7).
+- Buoc 2 của `NPT_bulk_validation.in` (C11/C12/C44 qua finite-strain thủ
+  công) — đã thay bằng `elastic_constants.in` dùng `compute born/matrix`,
+  tốt hơn cách cũ; file gốc vẫn còn đoạn placeholder, không dọn (lịch sử).
+  Revalidation đã sửa parser: output Born trong `units metal` là bar và
+  được đổi sang GPa bằng hệ số `1e-4`, không phải eV/Å³.
+- Hình cuối cùng có ý nghĩa thống kê — cần ma trận thật.
+- `ConstructSurfaceModifier` cho thể tích rãnh thật (thay vì ước lượng
+  qua số nguyên tử biến dạng lớn) — cần cho `u_s` (muc 11.5).

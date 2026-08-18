@@ -1,4 +1,13 @@
 #!/bin/zsh
+# =============================================================================
+# DA THAY THE boi scripts/run_uvns.sh (2026-08-05). Giu lai file nay CHI de
+# tai lap dung nguyen ban run san xuat cu (outputs/production_np14_...,
+# input v1 Scratch.AlHfNbTaTiZr.UVNS.in -- co loi vat ly da biet, xem
+# docs/REVIEW_va_DE_XUAT_SUA_2026-08-05.md muc 1.1-1.4). KHONG dung cho
+# run moi -- duong dan homebrew/macOS ben duoi la cung, chi chay tren may
+# da tao run nay. Cho run moi: `scripts/run_uvns.sh` (portable, dung input
+# v2 da sua loi, tham so hoa day du qua bien moi truong).
+# =============================================================================
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
