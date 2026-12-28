@@ -13,6 +13,7 @@ functions from here instead of defining them itself).
 from __future__ import annotations
 
 import re
+from itertools import islice
 from pathlib import Path
 
 import numpy as np
@@ -96,22 +97,24 @@ def parse_phase_log(path: Path) -> dict[str, np.ndarray] | None:
     if not path.exists():
         return None
     with path.open("r", encoding="utf-8", errors="replace") as handle:
-        lines = handle.readlines()
-    if not lines:
+        columns = handle.readline().split()
+        if not columns:
+            return None
+
+        def numbers():
+            for raw in handle:
+                parts = raw.split()
+                if len(parts) != len(columns):
+                    continue
+                try:
+                    row = [float(v) for v in parts]
+                except ValueError:
+                    continue
+                yield from row
+
+        arr = np.fromiter(numbers(), dtype=float).reshape(-1, len(columns))
+    if not len(arr):
         return None
-    columns = lines[0].split()
-    rows = []
-    for raw in lines[1:]:
-        parts = raw.split()
-        if len(parts) != len(columns):
-            continue
-        try:
-            rows.append([float(v) for v in parts])
-        except ValueError:
-            continue
-    if not rows:
-        return None
-    arr = np.asarray(rows)
     # Duplicate step lines can occur after append/restart. Keep the LAST
     # occurrence, which is the newest state for that step.
     _, reverse_idx = np.unique(arr[::-1, 0], return_index=True)
@@ -209,44 +212,43 @@ def latest_and_reference_dumps(run_dir: Path) -> tuple[Path, str, Path]:
 
 
 def read_dump_frame(path: Path) -> tuple[np.ndarray, dict[str, int], dict[str, np.ndarray]]:
-    text = path.read_text(encoding="utf-8", errors="replace")
-    lines = text.splitlines()
-    try:
-        ts_i = next(i for i, line in enumerate(lines) if line.startswith("ITEM: TIMESTEP"))
-    except StopIteration as exc:
-        raise RuntimeError(f"Not a complete LAMMPS dump frame: {path}") from exc
-    try:
-        n_atoms = int(lines[ts_i + 3].strip())
-    except (IndexError, ValueError) as exc:
-        raise RuntimeError(f"Dump frame has no valid atom count: {path}") from exc
-    try:
-        bounds_i = next(i for i, line in enumerate(lines) if line.startswith("ITEM: BOX BOUNDS"))
-    except StopIteration as exc:
-        raise RuntimeError(f"Dump frame has no box bounds: {path}") from exc
-    box_lo = np.empty(3)
-    box_hi = np.empty(3)
-    try:
-        for d in range(3):
-            lo, hi, *_ = lines[bounds_i + 1 + d].split()
-            box_lo[d], box_hi[d] = float(lo), float(hi)
-    except (IndexError, ValueError) as exc:
-        raise RuntimeError(f"Dump frame has invalid box bounds: {path}") from exc
-    try:
-        atoms_i = next(i for i in range(ts_i + 4, len(lines)) if lines[i].startswith("ITEM: ATOMS"))
-    except StopIteration as exc:
-        raise RuntimeError(f"Dump frame has no atom table: {path}") from exc
-    columns = lines[atoms_i].split()[2:]
-    required = {"id", "type", "x", "y", "z"}
-    if not required.issubset(columns):
-        raise RuntimeError(f"Dump {path} missing required columns {sorted(required - set(columns))}")
-    atom_lines = lines[atoms_i + 1: atoms_i + 1 + n_atoms]
-    if len(atom_lines) != n_atoms:
-        raise RuntimeError(f"Truncated atom table in {path}: expected {n_atoms}, found {len(atom_lines)}")
-    try:
-        values = np.asarray([[float(v) for v in line.split()] for line in atom_lines], dtype=float)
-    except ValueError as exc:
-        raise RuntimeError(f"Non-numeric or truncated atom row in {path}") from exc
-    if values.shape != (n_atoms, len(columns)):
+    """Read only the first frame, without staging a second copy as Python rows."""
+    with path.open(encoding="utf-8", errors="replace") as handle:
+        def section(label: str, error: str) -> str:
+            for line in handle:
+                if line.startswith(label):
+                    return line
+            raise RuntimeError(f"{error}: {path}")
+
+        section("ITEM: TIMESTEP", "Not a complete LAMMPS dump frame")
+        try:
+            next(handle)  # timestep
+            next(handle)  # ITEM: NUMBER OF ATOMS
+            n_atoms = int(next(handle))
+            if n_atoms <= 0:
+                raise ValueError
+        except (StopIteration, ValueError) as exc:
+            raise RuntimeError(f"Dump frame has no valid atom count: {path}") from exc
+        section("ITEM: BOX BOUNDS", "Dump frame has no box bounds")
+        box_lo = np.empty(3)
+        box_hi = np.empty(3)
+        try:
+            for d in range(3):
+                lo, hi, *_ = next(handle).split()
+                box_lo[d], box_hi[d] = float(lo), float(hi)
+        except (StopIteration, ValueError) as exc:
+            raise RuntimeError(f"Dump frame has invalid box bounds: {path}") from exc
+        columns = section("ITEM: ATOMS", "Dump frame has no atom table").split()[2:]
+        required = {"id", "type", "x", "y", "z"}
+        if not required.issubset(columns):
+            raise RuntimeError(f"Dump {path} missing required columns {sorted(required - set(columns))}")
+        try:
+            values = np.loadtxt(islice(handle, n_atoms), comments=None, ndmin=2)
+        except ValueError as exc:
+            raise RuntimeError(f"Non-numeric or truncated atom row in {path}") from exc
+    if values.shape[0] != n_atoms:
+        raise RuntimeError(f"Truncated atom table in {path}: expected {n_atoms}, found {values.shape[0]}")
+    if values.shape[1] != len(columns):
         raise RuntimeError(f"Unexpected atom data shape in {path}: {values.shape}")
     cols = {name: i for i, name in enumerate(columns)}
     return values, cols, {"lo": box_lo, "hi": box_hi}

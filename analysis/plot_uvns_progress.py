@@ -139,9 +139,13 @@ def surface_grid(x, y, z, x_edges, y_edges) -> np.ndarray:
 
 
 def draw_surface_panel(ax, run_dir: Path, current_dump: Path, reference_dump: Path,
-                        scratch_xy: tuple[np.ndarray, np.ndarray] | None) -> None:
+                        scratch_xy: tuple[np.ndarray, np.ndarray] | None) -> int:
+    """Draw the depth map and return the full atom count for energy normalization."""
     cur, cur_col, cur_box = read_dump_frame(current_dump)
-    ref, ref_col, _ = read_dump_frame(reference_dump)
+    if reference_dump == current_dump:
+        ref, ref_col = cur, cur_col
+    else:
+        ref, ref_col, _ = read_dump_frame(reference_dump)
     cur_work = cur[cur[:, cur_col["type"]] != TOOL_TYPE]
     ref_work = ref[ref[:, ref_col["type"]] != TOOL_TYPE]
 
@@ -152,7 +156,7 @@ def draw_surface_panel(ax, run_dir: Path, current_dump: Path, reference_dump: Pa
         ax.text(0.5, 0.5, "not enough common workpiece atoms yet", transform=ax.transAxes,
                 ha="center", va="center", fontsize=7)
         ax.set_axis_off()
-        return
+        return len(cur)
 
     # B5: real box bounds from the dump, not a hardcoded box size.
     x_lo, x_hi = cur_box["lo"][0], cur_box["hi"][0]
@@ -177,7 +181,7 @@ def draw_surface_panel(ax, run_dir: Path, current_dump: Path, reference_dump: Pa
         ax.text(0.5, 0.5, "no valid surface bins", transform=ax.transAxes,
                 ha="center", va="center", fontsize=7)
         ax.set_axis_off()
-        return
+        return len(cur)
 
     # 3x3 median filter to knock down single-bin noise (B9).
     filled = np.where(valid, depth, 0.0)
@@ -211,6 +215,7 @@ def draw_surface_panel(ax, run_dir: Path, current_dump: Path, reference_dump: Pa
                           f"min {np.nanmin(depth[valid]):.1f} Å",
             transform=ax.transAxes, ha="right", va="bottom", fontsize=6,
             bbox=dict(boxstyle="round,pad=0.25", fc="white", ec="#aaaaaa", alpha=0.85))
+    return len(cur)
 
 
 # =============================================================================
@@ -256,7 +261,7 @@ def main() -> None:
         panel_label(ax_a, "a")
 
         ax_b = fig.add_subplot(grid[0, 2:4])
-        draw_surface_panel(ax_b, run_dir, latest_dump, reference_dump, scratch_xy)
+        n_atoms = draw_surface_panel(ax_b, run_dir, latest_dump, reference_dump, scratch_xy)
         panel_label(ax_b, "b")
 
         t_end = timeline["t_end"]
@@ -333,7 +338,6 @@ def main() -> None:
         ax_f = fig.add_subplot(grid[1, 3])
         shade_phases(ax_f)
         t, pe = concat_field(timeline, "PotEng")
-        n_atoms = read_dump_frame(latest_dump)[0].shape[0]
         d_pe_mev = (pe - pe[0]) / n_atoms * 1000.0
         raw_and_smooth(ax_f, t, d_pe_mev, COLORS["green"], label=r"$\Delta E_{\mathrm{pot}}$", window=41)
         ax_f.set_xlim(0.0, max(t_end, 1.0))
